@@ -4,8 +4,6 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../home/domain/repositories/project_repository.dart';
-import '../../../plan/domain/entities/floor_plan.dart';
-import '../../../plan/presentation/pages/floor_plan_editor_page.dart';
 import '../../domain/entities/captured_input.dart';
 import '../widgets/capture_step_indicator.dart';
 import 'capture_measures_page.dart';
@@ -94,10 +92,8 @@ class CapturePreviewPage extends StatelessWidget {
                       onPressed: () {
                         Navigator.of(context).push(
                           MaterialPageRoute(
-                            builder: (_) => FloorPlanEditorPage(
-                              initialPlan: FloorPlan(name: input.name),
-                              underlayPath: input.path,
-                              underlayIsPdf: input.isPdf,
+                            builder: (_) => CaptureMeasuresPage(
+                              input: input,
                               projectRepository: projectRepository,
                             ),
                           ),
@@ -107,21 +103,6 @@ class CapturePreviewPage extends StatelessWidget {
                     ),
                   ),
                 ],
-              ),
-              Center(
-                child: TextButton(
-                  onPressed: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => CaptureMeasuresPage(
-                          input: input,
-                          projectRepository: projectRepository,
-                        ),
-                      ),
-                    );
-                  },
-                  child: const Text('Prefiro informar as medidas'),
-                ),
               ),
             ],
           ),

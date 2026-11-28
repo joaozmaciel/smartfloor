@@ -67,7 +67,7 @@ class _FloorPlanEditorPageState extends State<FloorPlanEditorPage> {
     super.initState();
     _plan = widget.initialPlan;
     _stage = widget.underlayPath == null
-        ? (_plan.lot == null ? _FloorPlanStage.lot : _FloorPlanStage.rooms)
+        ? _drawingStageAfterCalibration
         : _FloorPlanStage.calibrate;
     if (widget.underlayPath case final String path) {
       _loadUnderlay(path);
@@ -92,8 +92,7 @@ class _FloorPlanEditorPageState extends State<FloorPlanEditorPage> {
     } catch (error) {
       if (!mounted) return;
       setState(() {
-        _stage =
-            _plan.lot == null ? _FloorPlanStage.lot : _FloorPlanStage.rooms;
+        _stage = _drawingStageAfterCalibration;
       });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -231,9 +230,14 @@ class _FloorPlanEditorPageState extends State<FloorPlanEditorPage> {
       _calibrationEnd = null;
       _viewport = null;
       _canvasSize = null;
-      _stage = _plan.lot == null ? _FloorPlanStage.lot : _FloorPlanStage.rooms;
+      _stage = _drawingStageAfterCalibration;
     });
   }
+
+  _FloorPlanStage get _drawingStageAfterCalibration =>
+      _plan.lot == null && _plan.rooms.isEmpty
+          ? _FloorPlanStage.lot
+          : _FloorPlanStage.rooms;
 
   void _onPolygonTap(Point2D point, {required bool lot}) {
     if (_draft.isNotEmpty &&
@@ -546,7 +550,7 @@ class _FloorPlanEditorPageState extends State<FloorPlanEditorPage> {
   Future<void> _useCalibrationWithoutScale() async {
     if (_underlay == null) return;
     setState(() {
-      _stage = _plan.lot == null ? _FloorPlanStage.lot : _FloorPlanStage.rooms;
+      _stage = _drawingStageAfterCalibration;
       _calibrationStart = null;
       _calibrationEnd = null;
     });

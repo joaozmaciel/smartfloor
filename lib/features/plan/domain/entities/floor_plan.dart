@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'plan.dart';
 import 'point_2d.dart';
 
@@ -13,12 +15,69 @@ class VertexRef {
 /// Modelo imutável do terreno e dos cômodos desenhados.
 class FloorPlan {
   static const int lotOwner = -1;
+  static const int maxGeneratedRoomCount = 12;
 
   final String name;
   final Plan? lot;
   final List<Plan> rooms;
 
   const FloorPlan({required this.name, this.lot, this.rooms = const []});
+
+  factory FloorPlan.fromRoomCount({
+    required String name,
+    required double widthM,
+    required double lengthM,
+    required int roomCount,
+  }) {
+    if (!widthM.isFinite ||
+        widthM <= 0 ||
+        !lengthM.isFinite ||
+        lengthM <= 0) {
+      throw ArgumentError('As dimensões precisam ser maiores que zero.');
+    }
+    if (roomCount <= 0) {
+      throw ArgumentError.value(
+        roomCount,
+        'roomCount',
+        'Deve ser maior que zero.',
+      );
+    }
+    if (roomCount > maxGeneratedRoomCount) {
+      throw ArgumentError.value(
+        roomCount,
+        'roomCount',
+        'O máximo é $maxGeneratedRoomCount cômodos.',
+      );
+    }
+
+    int rows = math.sqrt(roomCount).floor();
+    while (roomCount % rows != 0) {
+      rows--;
+    }
+    final int columns = roomCount ~/ rows;
+    final double roomWidthM = widthM / columns;
+    final double roomLengthM = lengthM / rows;
+    final List<Plan> rooms = [];
+
+    for (int row = 0; row < rows; row++) {
+      for (int column = 0; column < columns; column++) {
+        final int index = row * columns + column;
+        rooms.add(
+          Plan(
+            name: roomCount == 1 ? name : 'Cômodo ${index + 1}',
+            vertices: [
+              Point2D(column * roomWidthM, row * roomLengthM),
+              Point2D((column + 1) * roomWidthM, row * roomLengthM),
+              Point2D((column + 1) * roomWidthM, (row + 1) * roomLengthM),
+              Point2D(column * roomWidthM, (row + 1) * roomLengthM),
+            ],
+          ),
+        );
+      }
+    }
+
+    return FloorPlan(name: name, rooms: rooms);
+  }
 
   FloorPlan withLot(Plan? newLot) =>
       FloorPlan(name: name, lot: newLot, rooms: rooms);

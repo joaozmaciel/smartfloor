@@ -8,7 +8,6 @@ import '../../domain/entities/ar_room_measurements.dart';
 import '../../data/ar_measurement_controller.dart';
 import '../../../home/domain/repositories/project_repository.dart';
 import '../../../plan/domain/entities/floor_plan.dart';
-import '../../../plan/domain/entities/plan.dart';
 import '../../../plan/presentation/pages/floor_plan_editor_page.dart';
 import '../../domain/entities/captured_input.dart';
 import '../widgets/capture_step_indicator.dart';
@@ -37,6 +36,7 @@ class _CaptureMeasuresPageState extends State<CaptureMeasuresPage> {
   final TextEditingController _widthController = TextEditingController();
   final TextEditingController _lengthController = TextEditingController();
   final TextEditingController _heightController = TextEditingController();
+  int _roomCount = 1;
 
   @override
   void dispose() {
@@ -95,19 +95,20 @@ class _CaptureMeasuresPageState extends State<CaptureMeasuresPage> {
   void _onContinue() {
     if (!_formKey.currentState!.validate()) return;
 
-    final Plan room = Plan.fromRectangle(
-      name: _nameController.text.trim(),
+    final String name = _nameController.text.trim();
+    final FloorPlan floorPlan = FloorPlan.fromRoomCount(
+      name: name,
       widthM: _parse(_widthController.text)!,
       lengthM: _parse(_lengthController.text)!,
+      roomCount: _roomCount,
     );
 
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => FloorPlanEditorPage(
-          initialPlan: FloorPlan(
-            name: room.name,
-            rooms: [room],
-          ),
+          initialPlan: floorPlan,
+          underlayPath: widget.input.path,
+          underlayIsPdf: widget.input.isPdf,
           roomHeightM: _parse(_heightController.text),
           projectRepository: widget.projectRepository,
         ),
@@ -220,6 +221,37 @@ class _CaptureMeasuresPageState extends State<CaptureMeasuresPage> {
                     decimal: true,
                   ),
                   validator: _validateMeasure,
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<int>(
+                  value: _roomCount,
+                  decoration: _decoration('Quantidade de cômodos'),
+                  items: [
+                    for (int count = 1;
+                        count <= FloorPlan.maxGeneratedRoomCount;
+                        count++)
+                      DropdownMenuItem(
+                        value: count,
+                        child: Text(
+                          '$count ${count == 1 ? 'cômodo' : 'cômodos'}',
+                        ),
+                      ),
+                  ],
+                  onChanged: (count) {
+                    if (count != null) setState(() => _roomCount = count);
+                  },
+                ),
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Os cômodos serão distribuídos em uma grade inicial; '
+                    'você poderá ajustar o desenho no editor.',
+                    textAlign: TextAlign.left,
+                    style: textTheme.bodySmall?.copyWith(
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
                 ),
               ],
             ),

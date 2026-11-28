@@ -6,6 +6,35 @@ import 'package:smartfloor/features/rules/domain/entities/floor_plan_site_analys
 
 void main() {
   group('FloorPlan', () {
+    test('keeps the environment name when generating a single room', () {
+      final FloorPlan floorPlan = FloorPlan.fromRoomCount(
+        name: 'Sala',
+        widthM: 3.5,
+        lengthM: 2,
+        roomCount: 1,
+      );
+
+      expect(floorPlan.rooms, hasLength(1));
+      expect(floorPlan.rooms.single.name, 'Sala');
+      expect(floorPlan.builtAreaM2, 7);
+    });
+
+    test('creates an equal-area editable grid for the requested room count',
+        () {
+      final FloorPlan floorPlan = FloorPlan.fromRoomCount(
+        name: 'Casa',
+        widthM: 12,
+        lengthM: 8,
+        roomCount: 6,
+      );
+
+      expect(floorPlan.rooms, hasLength(6));
+      expect(floorPlan.rooms.map((room) => room.areaM2), everyElement(16));
+      expect(floorPlan.builtAreaM2, 96);
+      expect(floorPlan.buildingBoundingBox()!.boundingWidthM, 12);
+      expect(floorPlan.buildingBoundingBox()!.boundingHeightM, 8);
+    });
+
     test('sums the area of all rooms', () {
       final FloorPlan floorPlan = FloorPlan(
         name: 'Casa',

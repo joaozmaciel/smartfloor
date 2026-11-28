@@ -5,6 +5,7 @@ import 'package:smartfloor/features/capture/domain/entities/capture_mode.dart';
 import 'package:smartfloor/features/capture/domain/entities/captured_input.dart';
 import 'package:smartfloor/features/capture/presentation/pages/capture_measures_page.dart';
 import 'package:smartfloor/features/plan/presentation/pages/floor_plan_editor_page.dart';
+import 'package:smartfloor/features/plan/presentation/widgets/floor_plan_painter.dart';
 
 class _UnsupportedArMeasurementController
     implements ArMeasurementController {
@@ -54,6 +55,12 @@ void main() {
     await tester.enterText(find.byType(TextFormField).at(3), '2,8');
     await tester.pump();
 
+    await tester.ensureVisible(find.byType(DropdownButtonFormField<int>));
+    await tester.tap(find.byType(DropdownButtonFormField<int>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('3 cômodos'));
+    await tester.pumpAndSettle();
+
     await tester.scrollUntilVisible(
       find.text('Área estimada: 7,00 m²'),
       200,
@@ -74,6 +81,20 @@ void main() {
     expect(find.textContaining('7,00 m²'), findsOneWidget);
     expect(find.text('Adicionar cômodo'), findsOneWidget);
     expect(find.byType(CustomPaint), findsWidgets);
+
+    final Finder floorPlanCanvas = find.byWidgetPredicate(
+      (widget) =>
+          widget is CustomPaint && widget.painter is FloorPlanPainter,
+    );
+    final FloorPlanPainter painter =
+        tester.widget<CustomPaint>(floorPlanCanvas).painter!
+            as FloorPlanPainter;
+    expect(painter.plan.rooms, hasLength(3));
+    expect(painter.plan.builtAreaM2, closeTo(7, 1e-9));
+    expect(
+      find.text('Selecione um cômodo ou comece a desenhar outro.'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('validates required fields and measure limits', (tester) async {

@@ -59,6 +59,13 @@ O assistente recebe apenas a conversa atual e os dados resumidos dos projetos
 carregados na tela; as mensagens nao sao persistidas pelo app. A ferramenta de
 calculo de area, perimetro e volume valida os valores no servidor.
 
+### Distribuicao dos comodos
+
+Depois de capturar ou importar uma imagem/planta, o usuario informa as medidas
+do ambiente e escolhe de 1 a 12 comodos. O editor inicia com uma grade regular
+distribuida nessas dimensoes; ela e um rascunho editavel, nao um reconhecimento
+automatico das divisoes da imagem.
+
 ### Medicao guiada por AR (Android)
 
 O escaneamento usa ARCore e requer Android 7.0 (API 24) ou superior, Google
