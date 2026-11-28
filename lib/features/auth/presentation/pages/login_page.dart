@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../../core/theme/app_colors.dart';
@@ -29,15 +31,71 @@ class _LoginPageState extends State<LoginPage> {
   bool _obscurePassword = true;
   bool _isSubmitting = false;
   bool _isSendingReset = false;
+  bool _isGoogleSigningIn = false;
+  late final StreamSubscription<AuthState> _authSubscription;
 
   AuthRepository get _authRepository =>
       widget.authRepository ?? SupabaseAuthRepository();
 
   @override
+  void initState() {
+    super.initState();
+    _authSubscription = Supabase.instance.client.auth.onAuthStateChange.listen(
+      (state) {
+        final user = state.session?.user;
+        if (!mounted || user == null || user.appMetadata['provider'] != 'google') {
+          return;
+        }
+
+        final metadata = user.userMetadata ?? const <String, dynamic>{};
+        final name = metadata['full_name'] ?? metadata['name'];
+        final photo = metadata['avatar_url'] ?? metadata['picture'];
+        setState(() => _isGoogleSigningIn = false);
+        Navigator.of(context).pushAndRemoveUntil(
+          MaterialPageRoute<void>(
+            builder: (_) => HomePage(
+              repository: widget.projectRepository,
+              userName: name is String && name.isNotEmpty
+                  ? name
+                  : user.email?.split('@').first ?? '',
+              userEmail: user.email ?? '',
+              userPhotoUrl: photo is String ? photo : null,
+            ),
+          ),
+          (route) => false,
+        );
+      },
+    );
+  }
+
+  @override
   void dispose() {
+    unawaited(_authSubscription.cancel());
     _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
+  }
+
+  Future<void> _signInWithGoogle() async {
+    if (_isGoogleSigningIn) return;
+    setState(() => _isGoogleSigningIn = true);
+    try {
+      await Supabase.instance.client.auth.signInWithOAuth(
+        OAuthProvider.google,
+        redirectTo: 'smartfloor://login-callback/',
+        authScreenLaunchMode: LaunchMode.externalApplication,
+      );
+    } on AuthException catch (error) {
+      if (mounted) {
+        setState(() => _isGoogleSigningIn = false);
+        _showMessage(error.message);
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() => _isGoogleSigningIn = false);
+        _showMessage('Não foi possível iniciar o login com Google: $error');
+      }
+    }
   }
 
   Future<void> _enter() async {
@@ -287,9 +345,7 @@ class _LoginPageState extends State<LoginPage> {
                     ),
                     const SizedBox(height: 12),
                     OutlinedButton.icon(
-                      onPressed: () => _showMessage(
-                        'Login com Google: em breve!',
-                      ),
+                      onPressed: _isGoogleSigningIn ? null : _signInWithGoogle,
                       style: OutlinedButton.styleFrom(
                         minimumSize: const Size.fromHeight(48),
                         backgroundColor: Colors.white,
@@ -304,7 +360,13 @@ class _LoginPageState extends State<LoginPage> {
                           fontSize: 18,
                         ),
                       ),
-                      label: const Text('Continuar com Google'),
+                      label: _isGoogleSigningIn
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Text('Continuar com Google'),
                     ),
                     const SizedBox(height: 14),
                     Row(

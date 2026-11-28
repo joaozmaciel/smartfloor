@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../assistant/presentation/pages/planning_assistant_page.dart';
@@ -9,6 +9,7 @@ import '../widgets/capture_shortcut_card.dart';
 import '../widgets/greeting_card.dart';
 import '../widgets/project_card.dart';
 import '../../../capture/presentation/pages/capture_page.dart';
+import '../../../settings/presentation/pages/settings_page.dart';
 
 /// Tela inicial do SmartFloor.
 ///
@@ -17,12 +18,14 @@ class HomePage extends StatefulWidget {
   final ProjectRepository repository;
   final String userName;
   final String userEmail;
+  final String? userPhotoUrl;
 
   HomePage({
     super.key,
     ProjectRepository? repository,
     this.userName = '',
     this.userEmail = '',
+    this.userPhotoUrl,
   }) : repository = repository ?? MockProjectRepository();
 
   @override
@@ -90,6 +93,14 @@ class _HomePageState extends State<HomePage> {
     return Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => PlanningAssistantPage(projects: _projects),
+      ),
+    );
+  }
+
+  Future<void> _openSettings() {
+    return Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => SettingsPage(onCreate: _openCapture),
       ),
     );
   }
@@ -329,141 +340,98 @@ class _HomePageState extends State<HomePage> {
 
   /// Aba 2: Perfil do usuário.
   Widget _buildProfileTab(TextTheme textTheme) {
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
-      children: [
-        Row(
+    return SafeArea(
+      top: false,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            CircleAvatar(
-              radius: 24,
-              backgroundColor: AppColors.highlight,
-              child: const Icon(
-                Icons.person,
-                color: AppColors.primary,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    widget.userName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
+            Row(
+              children: [
+                InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: () => _showComingSoon('Editar foto de perfil'),
+                  child: CircleAvatar(
+                    radius: 42,
+                    backgroundColor: AppColors.highlight,
+                    child: ClipOval(
+                      child: widget.userPhotoUrl == null || widget.userPhotoUrl!.isEmpty
+                          ? _profileAvatarFallback()
+                          : Image.network(
+                              widget.userPhotoUrl!,
+                              width: 84,
+                              height: 84,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => _profileAvatarFallback(),
+                            ),
                     ),
                   ),
-                  Text(
-                    widget.userEmail,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: textTheme.bodySmall?.copyWith(
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(18),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Text(
-                    'Resumo do perfil',
-                    style: textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const Spacer(),
-                  SizedBox(
-                    width: 30,
-                    height: 30,
-                    child: FilledButton(
-                      onPressed: () => _showComingSoon('Resumo do perfil'),
-                      style: FilledButton.styleFrom(
-                        padding: EdgeInsets.zero,
-                        backgroundColor: AppColors.primary,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(9),
-                        ),
-                      ),
-                      child: const Icon(Icons.add, size: 22),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Acesse suas configurações, ambientes e preferências '
-                'em um só lugar.',
-                style: textTheme.bodySmall?.copyWith(
-                  fontSize: 11,
-                  height: 1.3,
-                  color: AppColors.textSecondary,
                 ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            Expanded(
-              child: _profileShortcut(
-                icon: Icons.folder_open_outlined,
-                title: 'Projetos',
-                subtitle: 'Acesse ambientes e plantas',
-                onTap: () => setState(() => _selectedIndex = 1),
-              ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(widget.userName, maxLines: 1, overflow: TextOverflow.ellipsis,
+                          style: textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
+                      Text(widget.userEmail, maxLines: 1, overflow: TextOverflow.ellipsis,
+                          style: textTheme.bodyMedium?.copyWith(color: AppColors.textSecondary)),
+                    ],
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _profileShortcut(
-                icon: Icons.settings_outlined,
-                title: 'Configurações',
-                subtitle: 'Ajuste unidades e captura',
-                onTap: () => setState(() => _selectedIndex = 3),
-              ),
+            const SizedBox(height: 18),
+            Container(
+              padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
+              decoration: BoxDecoration(color: Colors.white, border: Border.all(color: const Color(0xFFE3EBE5)), borderRadius: BorderRadius.circular(24)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  Expanded(child: Text('Resumo do perfil', style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700))),
+                  SizedBox(width: 48, height: 48, child: FilledButton(
+                    onPressed: _openCapture,
+                    style: FilledButton.styleFrom(padding: EdgeInsets.zero, backgroundColor: const Color(0xFF168247), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+                    child: const Icon(Icons.add, size: 30),
+                  )),
+                ]),
+                const SizedBox(height: 10),
+                Text('Acesse suas configurações, ambientes e preferências em um só lugar.',
+                    style: textTheme.bodyMedium?.copyWith(height: 1.35, color: AppColors.textSecondary)),
+              ]),
             ),
+            const SizedBox(height: 12),
+            Row(children: [
+              Expanded(child: _profileShortcut(icon: Icons.folder_open_outlined, title: 'Projetos', subtitle: 'Acesse ambientes e plantas', onTap: () => setState(() => _selectedIndex = 1))),
+              const SizedBox(width: 12),
+              Expanded(child: _profileShortcut(icon: Icons.settings_outlined, title: 'Configurações', subtitle: 'Ajuste unidades e captura', onTap: _openSettings)),
+            ]),
+            const SizedBox(height: 12),
+            _profileLink(title: 'Preferências', subtitle: 'Unidades, qualidade e notificações', onTap: _openSettings),
+            const SizedBox(height: 10),
+            _profileLink(title: 'Ambientes', subtitle: 'Gerencie plantas e capturas', onTap: () => setState(() => _selectedIndex = 1)),
+            const SizedBox(height: 10),
+            _profileLink(title: 'Ajuda', subtitle: 'Central de ajuda e suporte', onTap: () => _showComingSoon('Ajuda e suporte')),
+            const SizedBox(height: 10),
+            _profileLink(title: 'Sobre o aplicativo', subtitle: 'Versão 1.0.0 ? Políticas', onTap: () => _showComingSoon('Sobre o aplicativo')),
           ],
         ),
-        const SizedBox(height: 10),
-        _profileLink(
-          title: 'Preferências',
-          subtitle: 'Unidades, qualidade e notificações',
-          onTap: () => _showComingSoon('Preferências'),
-        ),
-        const SizedBox(height: 8),
-        _profileLink(
-          title: 'Ambientes',
-          subtitle: 'Gerencie plantas e capturas',
-          onTap: () => setState(() => _selectedIndex = 1),
-        ),
-        const SizedBox(height: 8),
-        _profileLink(
-          title: 'Ajuda',
-          subtitle: 'Central de ajuda e suporte',
-          onTap: () => _showComingSoon('Ajuda e suporte'),
-        ),
-        const SizedBox(height: 8),
-        _profileLink(
-          title: 'Sobre o aplicativo',
-          subtitle: 'Versão 1.0.0 • Políticas',
-          onTap: () => _showComingSoon('Sobre o aplicativo'),
-        ),
-      ],
+      ),
+    );
+  }
+
+  Widget _profileAvatarFallback() {
+    final initials = widget.userName.trim().split(RegExp(r'\s+'))
+        .where((part) => part.isNotEmpty).take(2)
+        .map((part) => part[0].toUpperCase()).join();
+    return Container(
+      width: 84,
+      height: 84,
+      color: AppColors.highlight,
+      alignment: Alignment.center,
+      child: initials.isEmpty
+          ? const Icon(Icons.person, color: AppColors.primary, size: 38)
+          : Text(initials, style: const TextStyle(color: AppColors.primary, fontSize: 24, fontWeight: FontWeight.w700)),
     );
   }
 
@@ -476,26 +444,27 @@ class _HomePageState extends State<HomePage> {
     return Material(
       color: Colors.white,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(24),
+        side: const BorderSide(color: Color(0xFFE3EBE5)),
       ),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(24),
         child: SizedBox(
-          height: 88,
+          height: 148,
           child: Padding(
-            padding: const EdgeInsets.all(10),
+            padding: const EdgeInsets.all(15),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Container(
-                  width: 26,
-                  height: 26,
+                  width: 40,
+                  height: 40,
                   decoration: const BoxDecoration(
                     color: AppColors.background,
                     shape: BoxShape.circle,
                   ),
-                  child: Icon(icon, size: 15, color: AppColors.primary),
+                  child: Icon(icon, size: 21, color: AppColors.primary),
                 ),
                 const SizedBox(height: 4),
                 Text(
@@ -503,7 +472,7 @@ class _HomePageState extends State<HomePage> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontSize: 12,
+                    fontSize: 16,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -511,7 +480,7 @@ class _HomePageState extends State<HomePage> {
                   subtitle,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 10, height: 1.2),
+                  style: const TextStyle(fontSize: 13, height: 1.3, color: AppColors.textSecondary),
                 ),
               ],
             ),
@@ -529,13 +498,14 @@ class _HomePageState extends State<HomePage> {
     return Material(
       color: Colors.white,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(24),
+        side: const BorderSide(color: Color(0xFFE3EBE5)),
       ),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(24),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
           child: Row(
             children: [
               Expanded(
@@ -545,21 +515,21 @@ class _HomePageState extends State<HomePage> {
                     Text(
                       title,
                       style: const TextStyle(
-                        fontSize: 13,
+                        fontSize: 18,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
                     Text(
                       subtitle,
-                      style: const TextStyle(fontSize: 10, height: 1.2),
+                      style: const TextStyle(fontSize: 13, height: 1.3, color: AppColors.textSecondary),
                     ),
                   ],
                 ),
               ),
               const Icon(
                 Icons.chevron_right,
-                size: 18,
-                color: AppColors.textSecondary,
+                size: 22,
+                color: Color(0xFF8B958F),
               ),
             ],
           ),
@@ -587,7 +557,7 @@ class _HomePageState extends State<HomePage> {
                 leading: const Icon(Icons.settings_outlined),
                 title: const Text('Configurações do aplicativo'),
                 trailing: const Icon(Icons.chevron_right),
-                onTap: () => _showComingSoon('Configurações'),
+                onTap: _openSettings,
               ),
               const Divider(height: 1),
               ListTile(

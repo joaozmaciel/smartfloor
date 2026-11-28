@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../../../core/theme/app_colors.dart';
@@ -322,7 +322,7 @@ class _GuidedArScanPageState extends State<GuidedArScanPage>
           left: 16,
           right: 16,
           child: _ScannerCard(
-            title: '${_currentStep} • Etapa ${_stepIndex + 1} de 3',
+            title: '$_currentStep • Etapa ${_stepIndex + 1} de 3',
             message: _errorMessage ?? _instruction,
             trackingState: _trackingState,
             pointsMarked: _points.length,
@@ -418,7 +418,7 @@ class _ScannerCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Card(
-      color: Colors.black.withOpacity(0.78),
+      color: Colors.black.withValues(alpha: 0.78),
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(

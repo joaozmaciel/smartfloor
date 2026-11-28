@@ -1,10 +1,11 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../home/domain/repositories/project_repository.dart';
 import '../../../home/presentation/pages/home_page.dart';
 import '../../data/repositories/supabase_auth_repository.dart';
+import '../../data/services/cep_lookup_service.dart';
 import '../../domain/repositories/auth_repository.dart';
 
 class RegisterPage extends StatefulWidget {
@@ -36,6 +37,10 @@ class _RegisterPageState extends State<RegisterPage> {
   bool _obscureConfirmation = true;
   bool _acceptedTerms = false;
   bool _isSubmitting = false;
+  bool _isLookingUpCep = false;
+  String? _lastLookedUpCep;
+  int _cepLookupRequest = 0;
+  final _cepLookupService = const CepLookupService();
 
   AuthRepository get _authRepository =>
       widget.authRepository ?? SupabaseAuthRepository();
@@ -118,6 +123,33 @@ class _RegisterPageState extends State<RegisterPage> {
       }
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
+  Future<void> _lookupCep(String value) async {
+    final cep = value.replaceAll(RegExp(r'\D'), '');
+    if (cep.length != 8 || cep == _lastLookedUpCep) return;
+
+    _lastLookedUpCep = cep;
+    final request = ++_cepLookupRequest;
+    setState(() => _isLookingUpCep = true);
+    try {
+      final city = await _cepLookupService.lookupCity(cep);
+      if (!mounted || request != _cepLookupRequest) return;
+      _cityController.text = city;
+    } catch (error) {
+      if (!mounted || request != _cepLookupRequest) return;
+      _lastLookedUpCep = null;
+      final message = error is FormatException
+          ? error.message
+          : 'Não foi possível consultar o CEP. Confira sua conexão e tente novamente.';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message)),
+      );
+    } finally {
+      if (mounted && request == _cepLookupRequest) {
+        setState(() => _isLookingUpCep = false);
+      }
     }
   }
 
@@ -275,7 +307,37 @@ class _RegisterPageState extends State<RegisterPage> {
                           controller: _cepController,
                           keyboardType: TextInputType.number,
                           textInputAction: TextInputAction.next,
-                          decoration: _decoration(label: 'CEP'),
+                          onChanged: (value) {
+                            final digits = value.replaceAll(RegExp(r'\D'), '');
+                            if (digits.length < 8) {
+                              _lastLookedUpCep = null;
+                              _cepLookupRequest++;
+                              if (_isLookingUpCep) {
+                                setState(() => _isLookingUpCep = false);
+                              }
+                            }
+                            if (digits.length == 8) _lookupCep(value);
+                          },
+                          decoration: _decoration(
+                            label: 'CEP',
+                            suffix: _isLookingUpCep
+                                ? const Padding(
+                                    padding: EdgeInsets.all(12),
+                                    child: SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    ),
+                                  )
+                                : IconButton(
+                                    tooltip: 'Consultar CEP',
+                                    icon: const Icon(Icons.search),
+                                    onPressed: () =>
+                                        _lookupCep(_cepController.text),
+                                  ),
+                          ),
                         ),
                         const SizedBox(height: 10),
                         TextFormField(
@@ -290,8 +352,9 @@ class _RegisterPageState extends State<RegisterPage> {
                           textInputAction: TextInputAction.next,
                           decoration: _decoration(label: 'Idade'),
                           validator: (value) {
-                            if (value == null || value.trim().isEmpty)
+                            if (value == null || value.trim().isEmpty) {
                               return null;
+                            }
                             final age = int.tryParse(value);
                             if (age == null || age < 1 || age > 120) {
                               return 'Informe uma idade válida';

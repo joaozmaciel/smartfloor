@@ -40,7 +40,9 @@ dependencies:
   printing: ^5.13.2
   # 2.16+ requires Dart 3.9, above the current minimum.
   supabase_flutter: ">=2.8.4 <2.16.0"
+  http: ^1.2.2
 
+  material_ui: ^1.11.1
 dev_dependencies:
   flutter_test:
     sdk: flutter
