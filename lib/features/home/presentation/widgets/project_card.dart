@@ -1,24 +1,26 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../domain/entities/project.dart';
 
-/// Card que mostra um projeto na lista da Home.
+/// Card compacto para abrir e editar um projeto existente.
 class ProjectCard extends StatelessWidget {
   final Project project;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
 
-  const ProjectCard({super.key, required this.project, required this.onTap});
+  const ProjectCard({
+    super.key,
+    required this.project,
+    required this.onTap,
+    this.onLongPress,
+  });
 
-  /// Formata a área em m² ajustando casas decimais e separador (ex: 68,5 m² ou 54 m²).
   String _formatArea(double area) {
-    if (area == area.roundToDouble()) {
-      return '${area.toInt()} m²';
-    }
+    if (area == area.roundToDouble()) return '${area.toInt()} m²';
     return '${area.toStringAsFixed(1).replaceAll('.', ',')} m²';
   }
 
-  /// Converte DateTime em "dd/MM/aaaa" (sem precisar de pacotes extras).
   String _formatDate(DateTime date) {
     final day = date.day.toString().padLeft(2, '0');
     final month = date.month.toString().padLeft(2, '0');
@@ -29,47 +31,60 @@ class ProjectCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
 
-    return Card(
+    return Material(
+      color: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: const BorderSide(color: Color(0xFFE8EEE9)),
+      ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
+        onLongPress: onLongPress,
         child: Padding(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           child: Row(
             children: [
-              // Miniatura provisória (depois será a prévia da planta)
               Container(
-                width: 56,
-                height: 56,
+                width: 52,
+                height: 52,
                 decoration: BoxDecoration(
                   color: AppColors.highlight,
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(16),
                 ),
                 child: const Icon(
-                  Icons.grid_view_rounded,
+                  Icons.home_work_rounded,
                   color: AppColors.primary,
+                  size: 25,
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       project.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: const Color(0xFF24372B),
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      _formatArea(project.areaM2),
+                      style: textTheme.bodyMedium?.copyWith(
                         fontWeight: FontWeight.w600,
+                        color: AppColors.primary,
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      _formatArea(project.areaM2),
-                      style: textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    Text(
                       'Criado em ${_formatDate(project.createdAt)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: textTheme.bodySmall?.copyWith(
                         color: AppColors.textSecondary,
                       ),
@@ -77,7 +92,12 @@ class ProjectCard extends StatelessWidget {
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right, color: AppColors.textSecondary),
+              const SizedBox(width: 8),
+              const Icon(
+                Icons.chevron_right_rounded,
+                color: Color(0xFF849187),
+                size: 26,
+              ),
             ],
           ),
         ),

@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/formatters.dart';
@@ -60,6 +60,11 @@ class _CaptureMeasuresPageState extends State<CaptureMeasuresPage> {
     return null;
   }
 
+  String? _validateOptionalMeasure(String? value) {
+    if (value == null || value.trim().isEmpty) return null;
+    return _validateMeasure(value);
+  }
+
   double? get _previewArea {
     final double? width = _parse(_widthController.text);
     final double? length = _parse(_lengthController.text);
@@ -70,12 +75,10 @@ class _CaptureMeasuresPageState extends State<CaptureMeasuresPage> {
   }
 
   Future<void> _scanWithAr() async {
-    final measurements = await Navigator.of(context)
-        .push<ArRoomMeasurements>(
+    final measurements = await Navigator.of(context).push<ArRoomMeasurements>(
       MaterialPageRoute(
-        builder: (_) => GuidedArScanPage(
-          controller: widget.arMeasurementController,
-        ),
+        builder: (_) =>
+            GuidedArScanPage(controller: widget.arMeasurementController),
       ),
     );
     if (!mounted || measurements == null) return;
@@ -111,6 +114,7 @@ class _CaptureMeasuresPageState extends State<CaptureMeasuresPage> {
           underlayIsPdf: widget.input.isPdf,
           roomHeightM: _parse(_heightController.text),
           projectRepository: widget.projectRepository,
+          input: widget.input,
         ),
       ),
     );
@@ -216,11 +220,15 @@ class _CaptureMeasuresPageState extends State<CaptureMeasuresPage> {
                 const SizedBox(height: 12),
                 TextFormField(
                   controller: _heightController,
-                  decoration: _decoration('Altura', suffix: 'm'),
+                  decoration: _decoration(
+                    'Altura',
+                    suffix: 'm',
+                    hint: 'Opcional',
+                  ),
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
-                  validator: _validateMeasure,
+                  validator: _validateOptionalMeasure,
                 ),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<int>(

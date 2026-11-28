@@ -11,6 +11,7 @@ class Project {
   final double? heightM;
 
   final DateTime createdAt;
+  final String? backgroundPath;
 
   const Project({
     required this.id,
@@ -20,6 +21,7 @@ class Project {
     this.widthM,
     this.lengthM,
     this.heightM,
+    this.backgroundPath,
   });
 
   factory Project.fromJson(Map<String, dynamic> json) {
@@ -33,6 +35,7 @@ class Project {
       widthM: _optionalDouble(json['width_m']),
       lengthM: _optionalDouble(json['length_m']),
       heightM: _optionalDouble(json['height_m']),
+      backgroundPath: json['background_path'] as String?,
     );
   }
 

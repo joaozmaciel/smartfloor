@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smartfloor/features/capture/data/ar_measurement_controller.dart';
 import 'package:smartfloor/features/capture/domain/entities/capture_mode.dart';
@@ -52,7 +52,6 @@ void main() {
     await tester.enterText(find.byType(TextFormField).at(0), 'Meio ambiente');
     await tester.enterText(find.byType(TextFormField).at(1), '3,5');
     await tester.enterText(find.byType(TextFormField).at(2), '2');
-    await tester.enterText(find.byType(TextFormField).at(3), '2,8');
     await tester.pump();
 
     await tester.ensureVisible(find.byType(DropdownButtonFormField<int>));
@@ -116,12 +115,11 @@ void main() {
     await tester.tap(find.text('Continuar'));
     await tester.pump();
 
-    expect(find.text('Informe um número válido'), findsNWidgets(3));
+    expect(find.text('Informe um número válido'), findsNWidgets(2));
 
     await tester.enterText(find.byType(TextFormField).at(0), 'Meio ambiente');
     await tester.enterText(find.byType(TextFormField).at(1), '101');
     await tester.enterText(find.byType(TextFormField).at(2), '-1');
-    await tester.enterText(find.byType(TextFormField).at(3), '2,8');
     await tester.scrollUntilVisible(
       find.text('Continuar'),
       200,

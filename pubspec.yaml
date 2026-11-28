@@ -1,5 +1,5 @@
 name: smartfloor
-description: "A new Flutter project."
+description: "Aplicativo para levantamento e análise preliminar de plantas baixas 2D."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -19,7 +19,8 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 version: 1.0.0+1
 
 environment:
-  sdk: ^3.5.0
+  sdk: ^3.13.0
+  flutter: '>=3.47.0'
 
 # Dependencies specify other packages that your package needs in order to work.
 # To automatically upgrade your package dependencies to the latest versions
@@ -40,7 +41,9 @@ dependencies:
   printing: ^5.13.2
   # 2.16+ requires Dart 3.9, above the current minimum.
   supabase_flutter: ">=2.8.4 <2.16.0"
+  http: ^1.2.2
 
+  material_ui: ^1.11.1
 dev_dependencies:
   flutter_test:
     sdk: flutter
