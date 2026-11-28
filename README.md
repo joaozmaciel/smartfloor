@@ -1,74 +1,106 @@
 # SmartFloor
 
-Aplicativo Flutter para captura e planejamento de ambientes.
+Aplicativo Flutter para levantamento e análise preliminar de plantas baixas 2D.
 
 ## Requisitos
 
-- Flutter stable com Dart SDK 3.13.7 ou superior.
-- Para Android: Android SDK e Java 17.
-- Um emulador Android ou dispositivo Android para executar o aplicativo.
+- Git.
+- Flutter `>=3.47.0` e Dart `^3.13.0` (use a mesma versão mínima do CI para reproduzir as validações).
+- Para Android: Android SDK, dispositivo/emulador configurado e Java 17.
+- Um projeto Supabase com Auth, banco PostgreSQL e Storage habilitados.
 
-Confira a instalacao com `flutter doctor`.
+Confira a instalação do Flutter e as licenças do Android SDK:
+
+```sh
+flutter doctor
+flutter doctor --android-licenses
+```
+
+O alvo de execução documentado e validado pelo CI é Android. Para compilar iOS é necessário macOS com Xcode; Windows e Linux exigem suas toolchains nativas correspondentes.
 
 ## Configurar e executar
+
+1. Clone o repositório e entre na pasta do projeto:
 
 ```sh
 git clone https://github.com/joaozmaciel/smartfloor.git
 cd smartfloor
+```
+2. Na raiz do projeto, instale as dependências e crie sua configuração local:
+
+PowerShell:
+
+```powershell
 flutter pub get
-flutter run
+Copy-Item env.example.json env.json
 ```
 
-O `pubspec.lock` esta versionado para manter as mesmas versoes das dependencias
-em diferentes maquinas.
-
-## Supabase
-
-O app usa o Supabase Auth para login, cadastro e recuperacao de senha. A URL do
-projeto e a chave publica `publishable` podem ser substituidas no build:
+macOS/Linux:
 
 ```sh
-flutter run --dart-define=SUPABASE_URL=https://<project-ref>.supabase.co --dart-define=SUPABASE_PUBLISHABLE_KEY=<publishable-key>
+flutter pub get
+cp env.example.json env.json
 ```
 
-A chave publishable e destinada ao cliente. Nunca use a chave `secret` ou
-`service_role` no aplicativo. O cadastro envia nome, telefone, WhatsApp, CEP,
-cidade e idade como metadados do usuario no Supabase Auth. Com confirmacao de
-e-mail habilitada, o usuario precisa confirmar o endereco antes de entrar.
-
-Os projetos ficam vinculados ao usuario autenticado no Supabase. Antes de usar
-esse recurso, execute os SQLs da pasta `supabase/migrations` em ordem no SQL
-Editor do seu projeto Supabase. Eles criam a tabela, as politicas de acesso e
-os campos opcionais das dimensoes do ambiente.
-
-### Assistente de planejamento com Gemini
-
-O assistente chama o Gemini por uma Supabase Edge Function; a chave de API
-nao deve ser incluida no app Flutter. Configure o segredo no projeto Supabase
-e publique a funcao:
+3. No painel do Supabase, crie/abra o projeto e copie a **Project URL** e a **publishable key** para `SUPABASE_URL` e `SUPABASE_PUBLISHABLE_KEY` em `env.json`. Não coloque valores reais em `env.example.json`.
+4. Configure o banco e o Storage conforme a seção abaixo.
+5. Execute no Android:
 
 ```sh
-supabase link --project-ref <project-ref>
-supabase secrets set GEMINI_API_KEY=<sua-chave-gemini>
-supabase functions deploy smartfloor-assistant
+flutter run --dart-define-from-file=env.json
 ```
 
-Opcionalmente, configure `GEMINI_MODEL` como segredo para escolher outro modelo.
-A funcao usa `gemini-2.5-flash` por padrao e mantem a verificacao JWT habilitada.
-O assistente recebe apenas a conversa atual e os dados resumidos dos projetos
-carregados na tela; as mensagens nao sao persistidas pelo app. A ferramenta de
-calculo de area, perimetro e volume valida os valores no servidor.
+Para selecionar um dispositivo específico, use `flutter devices` e passe seu ID com `flutter run -d <device-id> --dart-define-from-file=env.json`.
 
-### Medicao guiada por AR (Android)
+`env.json` é local e ignorado pelo Git. Cada clone precisa criá-lo. O cliente usa somente a publishable key; nunca use chaves `secret` ou `service_role` no aplicativo. A configuração de Auth (por exemplo, confirmação de e-mail e URLs de redirecionamento, se habilitadas) deve corresponder ao ambiente do projeto Supabase.
 
-O escaneamento usa ARCore e requer Android 7.0 (API 24) ou superior, Google
-Play Services para RA e um aparelho compativel. Ele mede distancias entre
-pontos indicados pelo usuario; nao reconhece automaticamente o contorno inteiro
-do comodo. As estimativas sao editaveis no formulario antes de criar a planta.
+## Banco de dados e Storage
+
+Em um projeto Supabase novo, abra o **SQL Editor** no painel e execute integralmente os arquivos abaixo, na ordem apresentada. Cada arquivo deve ser executado uma única vez nesse banco:
+
+1. `supabase/migrations/20261125160500_create_projects.sql`
+2. `supabase/migrations/20261126090000_projects_persistence.sql`
+
+A segunda migração configura a persistência completa, RLS e o bucket privado `project-backgrounds`. O bucket permite imagens JPEG, PNG, WebP e PDF; o limite de tamanho efetivo continua sujeito aos limites do plano/configuração do Supabase. Os arquivos usam o caminho `<user_id>/<project_id>/background`. A aplicação não envia `user_id`; o banco associa cada projeto ao usuário autenticado. As políticas RLS limitam leitura, gravação e exclusão aos projetos do próprio usuário e aos arquivos dentro da pasta do usuário.
+
+Se o projeto Supabase já tiver dados, faça backup e revise o estado do schema antes de aplicar mudanças. Não execute essas instruções de banco de desenvolvimento sobre produção sem uma revisão e um plano de migração.
+
+`projects.data` guarda um documento JSON versionado (`version: 1`) com `floorPlan` (terreno e cômodos definidos pela lista ordenada de vértices em metros), `background` (origem, escala, arquivo e caminho no Storage) e `analysis` (dados do terreno e parâmetros municipais). Áreas e perímetros são recalculados a partir dos vértices; as colunas de área e quantidade de cômodos são resumos para a listagem. Alertas e PDFs são gerados novamente e não são persistidos.
+
+```json
+{
+  "version": 1,
+  "floorPlan": {
+    "name": "Casa",
+    "lot": { "name": "Terreno", "vertices": [{ "x": 0, "y": 0 }, { "x": 10, "y": 0 }, { "x": 10, "y": 20 }, { "x": 0, "y": 20 }] },
+    "rooms": [{ "name": "Sala", "vertices": [{ "x": 1, "y": 1 }, { "x": 5, "y": 1 }, { "x": 5, "y": 4 }, { "x": 1, "y": 4 }] }]
+  },
+  "background": {
+    "captureMode": "imageOrPdf",
+    "wasPdf": false,
+    "fileName": "planta.png",
+    "storagePath": "<user_id>/<project_id>/background",
+    "originX": 0,
+    "originY": 0,
+    "metersPerPixel": 0.0123
+  },
+  "analysis": {
+    "site": { "widthM": 10, "lengthM": 20, "frontSetbackM": 5, "leftSetbackM": 1 },
+    "settings": { "minFrontSetbackM": 0, "minSideSetbackM": 0, "minRearSetbackM": 0, "maxOccupancyPercent": 0 }
+  }
+}
+```
+
+`lot`, `background`, `analysis` e `background.storagePath` podem ser `null`. Cada polígono real deve ter pelo menos três vértices.
+
+O cadastro grava nome, telefone, WhatsApp, CEP, cidade, idade e a versão/data de aceite dos termos como metadados do usuário do Supabase Auth. A senha é enviada somente ao fluxo de autenticação e nunca é salva em uma tabela da aplicação.
 
 ## Validar
 
 ```sh
-flutter analyze
+dart analyze
 flutter test
+flutter build apk --debug
 ```
+
+Esses três comandos também são executados automaticamente pelo GitHub Actions em push e pull request para `main` e `master`. O CI não precisa das credenciais do Supabase: os testes usam configurações/repositórios isolados e o app recebe a configuração somente ao ser executado localmente.

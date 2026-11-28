@@ -1,396 +1,536 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_colors.dart';
+import '../controllers/settings_controller.dart';
 
-enum MeasurementUnit { meters, feet }
-
-enum CaptureQuality { high, low }
-
-/// Estado local das preferências. Pode ser substituído por armazenamento
-/// persistente sem alterar os widgets da tela.
-class SettingsController extends ChangeNotifier {
-  MeasurementUnit unit = MeasurementUnit.meters;
-  CaptureQuality quality = CaptureQuality.high;
-  bool autoSave = true;
-  bool notifications = true;
-
-  void setUnit(MeasurementUnit value) {
-    unit = value;
-    notifyListeners();
-  }
-
-  void setQuality(CaptureQuality value) {
-    quality = value;
-    notifyListeners();
-  }
-
-  void setAutoSave(bool value) {
-    autoSave = value;
-    notifyListeners();
-  }
-
-  void setNotifications(bool value) {
-    notifications = value;
-    notifyListeners();
-  }
-}
-
-class SettingsPage extends StatefulWidget {
-  final VoidCallback? onCreate;
+class SettingsPage extends StatelessWidget {
+  final SettingsController controller;
+  final VoidCallback onAdd;
   final VoidCallback? onSignOut;
+  final VoidCallback? onPrivacyTap;
+  final VoidCallback? onHelpTap;
+  final VoidCallback? onAboutTap;
 
-  const SettingsPage({super.key, this.onCreate, this.onSignOut});
-
-  @override
-  State<SettingsPage> createState() => _SettingsPageState();
-}
-
-class _SettingsPageState extends State<SettingsPage> {
-  final SettingsController _settings = SettingsController();
-
-  @override
-  void dispose() {
-    _settings.dispose();
-    super.dispose();
-  }
-
-  void _comingSoon(String title) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('$title: em breve!')),
-    );
-  }
-
-  Future<void> _confirmSignOut() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Sair do SmartFloor?'),
-        content: const Text('Você poderá entrar novamente quando quiser.'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancelar')),
-          FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Sair')),
-        ],
-      ),
-    );
-    if (confirmed == true && mounted) {
-      if (widget.onSignOut != null) {
-        widget.onSignOut!();
-      } else {
-        _comingSoon('Encerrar sessão');
-      }
-    }
-  }
+  const SettingsPage({
+    super.key,
+    required this.controller,
+    required this.onAdd,
+    this.onSignOut,
+    this.onPrivacyTap,
+    this.onHelpTap,
+    this.onAboutTap,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final width = MediaQuery.sizeOf(context).width;
     return Scaffold(
-      backgroundColor: const Color(0xFFF1F6F2),
+      backgroundColor: AppColors.background,
       body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
-            child: Column(children: [
-              _SettingsHeader(onCreate: widget.onCreate),
-              Expanded(
-                  child: SingleChildScrollView(
-                padding: EdgeInsets.fromLTRB(
-                    width > 560 ? 24 : 16, 18, width > 560 ? 24 : 16, 16),
-                child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Configurações',
-                          style: Theme.of(context)
-                              .textTheme
-                              .headlineSmall
-                              ?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                  color: const Color(0xFF202422))),
-                      const SizedBox(height: 4),
-                      const Text(
-                          'Ajuste como o app captura e salva seus ambientes',
-                          style: TextStyle(color: Color(0xFF626B66))),
-                      const SizedBox(height: 16),
-                      Container(
-                        padding: const EdgeInsets.all(7),
-                        decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(24)),
-                        child: AnimatedBuilder(
-                            animation: _settings,
-                            builder: (context, _) => Column(children: [
-                                  _SegmentSetting(
-                                      title: 'Unidade de medida',
-                                      value: _settings.unit ==
-                                              MeasurementUnit.meters
-                                          ? 'Metros (m)'
-                                          : 'Pés (ft)',
-                                      options: const ['Metros', 'Pés'],
-                                      selectedIndex: _settings.unit.index,
-                                      onChanged: (i) => _settings
-                                          .setUnit(MeasurementUnit.values[i])),
-                                  const SizedBox(height: 8),
-                                  _SegmentSetting(
-                                      title: 'Qualidade de captura',
-                                      value: _settings.quality ==
-                                              CaptureQuality.high
-                                          ? 'Alta (HD)'
-                                          : 'Baixa',
-                                      options: const ['Alta', 'Baixa'],
-                                      selectedIndex: _settings.quality.index,
-                                      onChanged: (i) => _settings.setQuality(
-                                          CaptureQuality.values[i])),
-                                  const SizedBox(height: 8),
-                                  _SwitchSetting(
-                                      title: 'Salvamento automático',
-                                      subtitle: _settings.autoSave
-                                          ? 'Ativado'
-                                          : 'Desativado',
-                                      value: _settings.autoSave,
-                                      onChanged: _settings.setAutoSave),
-                                  const SizedBox(height: 8),
-                                  _SwitchSetting(
-                                      title: 'Notificações',
-                                      subtitle: 'Push e alertas',
-                                      value: _settings.notifications,
-                                      onChanged: _settings.setNotifications),
-                                  const SizedBox(height: 8),
-                                  _NavigationSetting(
-                                      title: 'Privacidade e permissões',
-                                      subtitle: 'Ajustar acesso e dados',
-                                      onTap: () => _comingSoon(
-                                          'Privacidade e permissões')),
-                                  const SizedBox(height: 8),
-                                  _NavigationSetting(
-                                      title: 'Ajuda',
-                                      subtitle: 'Central de ajuda e suporte',
-                                      onTap: () =>
-                                          _comingSoon('Ajuda e suporte')),
-                                  const SizedBox(height: 8),
-                                  _NavigationSetting(
-                                      title: 'Sobre o aplicativo',
-                                      subtitle: 'Versão 1.0.0 • Políticas',
-                                      onTap: () =>
-                                          _comingSoon('Sobre o aplicativo')),
-                                ])),
+        child: Column(
+          children: [
+            _SettingsHeader(onAdd: onAdd),
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  return SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(16, 20, 16, 20),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 560),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const Text(
+                              'Configurações',
+                              style: TextStyle(
+                                color: Color(0xFF202421),
+                                fontSize: 26,
+                                height: 1.15,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            const Text(
+                              'Ajuste como o app captura e salva seus ambientes',
+                              style: TextStyle(
+                                color: AppColors.textSecondary,
+                                fontSize: 14,
+                                height: 1.35,
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            _SettingsCardGroup(
+                              controller: controller,
+                              onPrivacyTap: onPrivacyTap,
+                              onHelpTap: onHelpTap,
+                              onAboutTap: onAboutTap,
+                            ),
+                          ],
+                        ),
                       ),
-                    ]),
-              )),
-              Padding(
-                padding: EdgeInsets.fromLTRB(
-                    width > 560 ? 24 : 16, 12, width > 560 ? 24 : 16, 16),
-                child: SizedBox(
+                    ),
+                  );
+                },
+              ),
+            ),
+            SafeArea(
+              top: false,
+              minimum: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 560),
+                  child: SizedBox(
                     width: double.infinity,
                     height: 52,
                     child: FilledButton(
-                      onPressed: _confirmSignOut,
+                      onPressed: () => _confirmSignOut(context),
                       style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xFFC51B1B),
-                          foregroundColor: Colors.white,
-                          shape: const StadiumBorder()),
-                      child: const Text('Sair',
-                          style: TextStyle(fontWeight: FontWeight.w600)),
-                    )),
-              ),
-            ]),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SettingsHeader extends StatelessWidget {
-  final VoidCallback? onCreate;
-  const _SettingsHeader({this.onCreate});
-
-  @override
-  Widget build(BuildContext context) => Container(
-        height: 72,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        decoration: const BoxDecoration(
-            color: Colors.white,
-            border: Border(bottom: BorderSide(color: Color(0xFFE4EAE5)))),
-        child: Row(children: [
-          IconButton.filledTonal(
-              onPressed: () => Navigator.maybePop(context),
-              icon: const Icon(Icons.arrow_back),
-              style: IconButton.styleFrom(
-                  backgroundColor: const Color(0xFFF1F6F2),
-                  foregroundColor: const Color(0xFF202422))),
-          const SizedBox(width: 8),
-          Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                  color: const Color(0xFFEAF3EC),
-                  borderRadius: BorderRadius.circular(12)),
-              child: const Icon(Icons.home_work_outlined,
-                  color: AppColors.primary)),
-          const SizedBox(width: 10),
-          const Expanded(
-              child: Text('SmartFloor',
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700))),
-          IconButton(
-              onPressed: onCreate ?? () {},
-              icon: const Icon(Icons.add, color: Colors.white),
-              style: IconButton.styleFrom(
-                  backgroundColor: const Color(0xFF168247),
-                  fixedSize: const Size(48, 48))),
-        ]),
-      );
-}
-
-class _SegmentSetting extends StatelessWidget {
-  final String title, value;
-  final List<String> options;
-  final int selectedIndex;
-  final ValueChanged<int> onChanged;
-  const _SegmentSetting(
-      {required this.title,
-      required this.value,
-      required this.options,
-      required this.selectedIndex,
-      required this.onChanged});
-
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.fromLTRB(15, 14, 15, 14),
-        decoration: BoxDecoration(
-            color: const Color(0xFFF2F6F3),
-            border: Border.all(color: const Color(0xFFE4EBE5)),
-            borderRadius: BorderRadius.circular(22)),
-        child: Column(children: [
-          Row(children: [
-            Expanded(
-                child: Text(title,
-                    style: const TextStyle(fontWeight: FontWeight.w600))),
-            Text(value,
-                style: const TextStyle(
-                    color: Color(0xFF59615C), fontWeight: FontWeight.w600))
-          ]),
-          const SizedBox(height: 11),
-          Container(
-            height: 48,
-            padding: const EdgeInsets.all(2),
-            decoration: BoxDecoration(
-              border: Border.all(color: const Color(0xFF168247)),
-              borderRadius: BorderRadius.circular(30),
-            ),
-            child: Row(
-              children: List.generate(
-                options.length,
-                (i) => Expanded(
-                  child: GestureDetector(
-                    onTap: () => onChanged(i),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 180),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: selectedIndex == i
-                            ? const Color(0xFF168247)
-                            : Colors.transparent,
-                        borderRadius: BorderRadius.circular(26),
+                        backgroundColor: const Color(0xFFBF1B1B),
+                        foregroundColor: Colors.white,
+                        shape: const StadiumBorder(),
                       ),
-                      child: Text(
-                        options[i],
-                        style: TextStyle(
-                          color: selectedIndex == i
-                              ? Colors.white
-                              : const Color(0xFF59615C),
-                          fontWeight: FontWeight.w600,
-                        ),
+                      child: const Text(
+                        'Sair',
+                        style: TextStyle(fontWeight: FontWeight.w700),
                       ),
                     ),
                   ),
                 ),
               ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _confirmSignOut(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Sair do SmartFloor?'),
+        content: const Text('Deseja encerrar sua sessão neste dispositivo?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancelar'),
           ),
-        ]),
-      );
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFBF1B1B),
+            ),
+            child: const Text('Sair'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    if (onSignOut != null) {
+      onSignOut!();
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Ação de saída ainda não configurada.')),
+    );
+  }
 }
 
-class _SwitchSetting extends StatelessWidget {
-  final String title, subtitle;
-  final bool value;
-  final ValueChanged<bool> onChanged;
-  const _SwitchSetting(
-      {required this.title,
-      required this.subtitle,
-      required this.value,
-      required this.onChanged});
+class _SettingsHeader extends StatelessWidget {
+  final VoidCallback onAdd;
+
+  const _SettingsHeader({required this.onAdd});
+
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.fromLTRB(15, 12, 12, 12),
-        decoration: BoxDecoration(
-          color: const Color(0xFFF2F6F3),
-          border: Border.all(color: const Color(0xFFE4EBE5)),
-          borderRadius: BorderRadius.circular(22),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title,
-                      style: const TextStyle(fontWeight: FontWeight.w600)),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    style: const TextStyle(
-                      color: Color(0xFF626B66),
-                      fontSize: 13,
-                    ),
-                  ),
-                ],
+  Widget build(BuildContext context) {
+    return Container(
+      color: Colors.white,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Row(
+        children: [
+          IconButton(
+            tooltip: 'Voltar',
+            onPressed: () => Navigator.maybePop(context),
+            icon: const Icon(Icons.arrow_back),
+            style: IconButton.styleFrom(
+              backgroundColor: AppColors.background,
+              foregroundColor: const Color(0xFF202421),
+              fixedSize: const Size(44, 44),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: AppColors.highlight,
+              borderRadius: BorderRadius.circular(13),
+            ),
+            child: const Icon(
+              Icons.home_work_rounded,
+              color: AppColors.primary,
+              size: 25,
+            ),
+          ),
+          const SizedBox(width: 10),
+          const Expanded(
+            child: Text(
+              'SmartFloor',
+              style: TextStyle(
+                color: Color(0xFF202421),
+                fontSize: 19,
+                fontWeight: FontWeight.w700,
               ),
             ),
-            Switch(
-              value: value,
-              activeThumbColor: Colors.white,
-              activeTrackColor: const Color(0xFF168247),
-              onChanged: onChanged,
+          ),
+          IconButton.filled(
+            tooltip: 'Nova captura',
+            onPressed: onAdd,
+            icon: const Icon(Icons.add, size: 25),
+            style: IconButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+              fixedSize: const Size(48, 48),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SettingsCardGroup extends StatelessWidget {
+  final SettingsController controller;
+  final VoidCallback? onPrivacyTap;
+  final VoidCallback? onHelpTap;
+  final VoidCallback? onAboutTap;
+
+  const _SettingsCardGroup({
+    required this.controller,
+    required this.onPrivacyTap,
+    required this.onHelpTap,
+    required this.onAboutTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: controller,
+      builder: (context, _) => Container(
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: const Color(0xFFE5ECE6)),
+        ),
+        child: Column(
+          children: [
+            _SegmentedSettingCard<MeasurementUnit>(
+              title: 'Unidade de medida',
+              currentValue: controller.measurementUnit,
+              currentLabel: controller.measurementUnit == MeasurementUnit.meters
+                  ? 'Metros (m)'
+                  : 'Pés (ft)',
+              options: const [
+                (value: MeasurementUnit.meters, label: 'Metros'),
+                (value: MeasurementUnit.feet, label: 'Pés'),
+              ],
+              onChanged: controller.setMeasurementUnit,
+            ),
+            const SizedBox(height: 8),
+            _SegmentedSettingCard<CaptureQuality>(
+              title: 'Qualidade de captura',
+              currentValue: controller.captureQuality,
+              currentLabel: controller.captureQuality == CaptureQuality.high
+                  ? 'Alta (HD)'
+                  : 'Baixa',
+              options: const [
+                (value: CaptureQuality.high, label: 'Alta'),
+                (value: CaptureQuality.low, label: 'Baixa'),
+              ],
+              onChanged: controller.setCaptureQuality,
+            ),
+            const SizedBox(height: 8),
+            _SwitchSettingCard(
+              title: 'Salvamento automático',
+              subtitle: controller.automaticSaving ? 'Ativado' : 'Desativado',
+              value: controller.automaticSaving,
+              onChanged: controller.setAutomaticSaving,
+            ),
+            const SizedBox(height: 8),
+            _SwitchSettingCard(
+              title: 'Notificações',
+              subtitle: 'Push e alertas',
+              value: controller.notificationsEnabled,
+              onChanged: controller.setNotificationsEnabled,
+            ),
+            const SizedBox(height: 8),
+            _NavigationSettingCard(
+              title: 'Privacidade e permissões',
+              subtitle: 'Ajustar acesso e dados',
+              onTap:
+                  onPrivacyTap ??
+                  () => _showUnavailable(context, 'Privacidade e permissões'),
+            ),
+            const SizedBox(height: 8),
+            _NavigationSettingCard(
+              title: 'Ajuda',
+              subtitle: 'Central de ajuda e suporte',
+              onTap: onHelpTap ?? () => _showUnavailable(context, 'Ajuda'),
+            ),
+            const SizedBox(height: 8),
+            _NavigationSettingCard(
+              title: 'Sobre o aplicativo',
+              subtitle: 'Versão 1.0.0 • Políticas',
+              onTap:
+                  onAboutTap ??
+                  () => _showUnavailable(context, 'Sobre o aplicativo'),
             ),
           ],
         ),
-      );
+      ),
+    );
+  }
+
+  void _showUnavailable(BuildContext context, String feature) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text('$feature: em breve!')));
+  }
 }
 
-class _NavigationSetting extends StatelessWidget {
-  final String title, subtitle;
-  final VoidCallback onTap;
-  const _NavigationSetting(
-      {required this.title, required this.subtitle, required this.onTap});
+class _SegmentedSettingCard<T> extends StatelessWidget {
+  final String title;
+  final String currentLabel;
+  final T currentValue;
+  final List<({T value, String label})> options;
+  final ValueChanged<T> onChanged;
+
+  const _SegmentedSettingCard({
+    required this.title,
+    required this.currentLabel,
+    required this.currentValue,
+    required this.options,
+    required this.onChanged,
+  });
+
   @override
-  Widget build(BuildContext context) => Material(
-      color: const Color(0xFFF2F6F3),
-      shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(22),
-          side: const BorderSide(color: Color(0xFFE4EBE5))),
+  Widget build(BuildContext context) {
+    return _SoftSettingCard(
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              Text(
+                currentLabel,
+                style: const TextStyle(
+                  color: AppColors.textSecondary,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Container(
+            height: 48,
+            padding: const EdgeInsets.all(2),
+            decoration: BoxDecoration(
+              border: Border.all(color: AppColors.primary),
+              borderRadius: BorderRadius.circular(30),
+            ),
+            child: Row(
+              children: [
+                for (final option in options)
+                  Expanded(
+                    child: _SegmentOption(
+                      label: option.label,
+                      selected: currentValue == option.value,
+                      onTap: () => onChanged(option.value),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SegmentOption extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _SegmentOption({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOut,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: selected ? AppColors.primary : Colors.transparent,
+            borderRadius: BorderRadius.circular(26),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              color: selected ? Colors.white : AppColors.textSecondary,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SwitchSettingCard extends StatelessWidget {
+  final String title;
+  final String subtitle;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  const _SwitchSettingCard({
+    required this.title,
+    required this.subtitle,
+    required this.value,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return _SoftSettingCard(
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style: const TextStyle(
+                    color: AppColors.textSecondary,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Switch.adaptive(
+            value: value,
+            activeTrackColor: AppColors.primary,
+            onChanged: onChanged,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _NavigationSettingCard extends StatelessWidget {
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  const _NavigationSettingCard({
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
       child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(22),
-          child: Padding(
-              padding: const EdgeInsets.fromLTRB(15, 14, 12, 14),
-              child: Row(children: [
-                Expanded(
-                    child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                      Text(title,
-                          style: const TextStyle(fontWeight: FontWeight.w600)),
-                      const SizedBox(height: 2),
-                      Text(subtitle,
-                          style: const TextStyle(
-                              color: Color(0xFF626B66), fontSize: 13))
-                    ])),
-                const Icon(Icons.chevron_right,
-                    size: 26, color: Color(0xFF626B66))
-              ]))));
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(18),
+        child: _SoftSettingCard(
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: const TextStyle(
+                        color: AppColors.textSecondary,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(
+                Icons.chevron_right,
+                size: 28,
+                color: AppColors.textSecondary,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SoftSettingCard extends StatelessWidget {
+  final Widget child;
+
+  const _SoftSettingCard({required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF2F6F3),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: const Color(0xFFE5ECE6)),
+      ),
+      child: child,
+    );
+  }
 }

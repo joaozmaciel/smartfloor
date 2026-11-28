@@ -5,14 +5,14 @@ import '../../domain/repositories/project_repository.dart';
 
 class SupabaseProjectRepository implements ProjectRepository {
   SupabaseProjectRepository({SupabaseClient? client})
-      : _client = client ?? Supabase.instance.client;
+    : _client = client ?? Supabase.instance.client;
 
   final SupabaseClient _client;
 
   String get _userId {
     final user = _client.auth.currentUser;
     if (user == null) {
-      throw StateError('É necessário entrar para acessar seus projetos.');
+      throw StateError('Login required to access projects.');
     }
     return user.id;
   }
@@ -22,7 +22,7 @@ class SupabaseProjectRepository implements ProjectRepository {
     final rows = await _client
         .from('projects')
         .select(
-          'id, name, area_m2, width_m, length_m, height_m, created_at',
+          'id, name, area_m2, width_m, length_m, height_m, created_at, background_path',
         )
         .eq('user_id', _userId)
         .order('created_at', ascending: false);
@@ -49,10 +49,9 @@ class SupabaseProjectRepository implements ProjectRepository {
           'height_m': heightM,
         })
         .select(
-          'id, name, area_m2, width_m, length_m, height_m, created_at',
+          'id, name, area_m2, width_m, length_m, height_m, created_at, background_path',
         )
         .single();
-
     return Project.fromJson(row);
   }
 }
