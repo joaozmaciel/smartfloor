@@ -36,12 +36,14 @@ class _CaptureMeasuresPageState extends State<CaptureMeasuresPage> {
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _widthController = TextEditingController();
   final TextEditingController _lengthController = TextEditingController();
+  final TextEditingController _heightController = TextEditingController();
 
   @override
   void dispose() {
     _nameController.dispose();
     _widthController.dispose();
     _lengthController.dispose();
+    _heightController.dispose();
     super.dispose();
   }
 
@@ -58,6 +60,11 @@ class _CaptureMeasuresPageState extends State<CaptureMeasuresPage> {
     return null;
   }
 
+  String? _validateOptionalMeasure(String? value) {
+    if (value == null || value.trim().isEmpty) return null;
+    return _validateMeasure(value);
+  }
+
   double? get _previewArea {
     final double? width = _parse(_widthController.text);
     final double? length = _parse(_lengthController.text);
@@ -68,12 +75,10 @@ class _CaptureMeasuresPageState extends State<CaptureMeasuresPage> {
   }
 
   Future<void> _scanWithAr() async {
-    final measurements = await Navigator.of(context)
-        .push<ArRoomMeasurements>(
+    final measurements = await Navigator.of(context).push<ArRoomMeasurements>(
       MaterialPageRoute(
-        builder: (_) => GuidedArScanPage(
-          controller: widget.arMeasurementController,
-        ),
+        builder: (_) =>
+            GuidedArScanPage(controller: widget.arMeasurementController),
       ),
     );
     if (!mounted || measurements == null) return;
@@ -102,10 +107,7 @@ class _CaptureMeasuresPageState extends State<CaptureMeasuresPage> {
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => FloorPlanEditorPage(
-          initialPlan: FloorPlan(
-            name: room.name,
-            rooms: [room],
-          ),
+          initialPlan: FloorPlan(name: room.name, rooms: [room]),
           roomHeightM: _parse(_heightController.text),
           projectRepository: widget.projectRepository,
         ),
@@ -209,6 +211,19 @@ class _CaptureMeasuresPageState extends State<CaptureMeasuresPage> {
                   ),
                   onChanged: (_) => setState(() {}),
                   validator: _validateMeasure,
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _heightController,
+                  decoration: _decoration(
+                    'Altura',
+                    suffix: 'm',
+                    hint: 'Opcional',
+                  ),
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  validator: _validateOptionalMeasure,
                 ),
               ],
             ),

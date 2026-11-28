@@ -43,7 +43,10 @@ class _LoginPageState extends State<LoginPage> {
     _authSubscription = Supabase.instance.client.auth.onAuthStateChange.listen(
       (state) {
         final user = state.session?.user;
-        if (!mounted || user == null || user.appMetadata['provider'] != 'google') {
+        if (!mounted ||
+            !_isGoogleSigningIn ||
+            state.event != AuthChangeEvent.signedIn ||
+            user == null) {
           return;
         }
 
@@ -80,11 +83,15 @@ class _LoginPageState extends State<LoginPage> {
     if (_isGoogleSigningIn) return;
     setState(() => _isGoogleSigningIn = true);
     try {
-      await Supabase.instance.client.auth.signInWithOAuth(
+      final launched = await Supabase.instance.client.auth.signInWithOAuth(
         OAuthProvider.google,
         redirectTo: 'smartfloor://login-callback/',
         authScreenLaunchMode: LaunchMode.externalApplication,
       );
+      if (!launched && mounted) {
+        setState(() => _isGoogleSigningIn = false);
+        _showMessage('Não foi possível abrir o login do Google.');
+      }
     } on AuthException catch (error) {
       if (mounted) {
         setState(() => _isGoogleSigningIn = false);

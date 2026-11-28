@@ -1,16 +1,16 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'dart:typed_data';
-
 import '../../../../core/theme/app_colors.dart';
 import '../../../assistant/presentation/pages/planning_assistant_page.dart';
 import '../../data/repositories/mock_project_repository.dart';
 import '../../domain/entities/project.dart';
 import '../../domain/repositories/project_repository.dart';
+import '../../../capture/presentation/pages/capture_page.dart';
 import '../widgets/capture_shortcut_card.dart';
 import '../widgets/greeting_card.dart';
 import '../widgets/project_card.dart';
-import '../../../capture/presentation/pages/capture_page.dart';
+import '../widgets/home_bottom_navigation_bar.dart';
+import '../widgets/home_projects_section.dart';
 import '../../data/repositories/supabase_project_store.dart';
 import '../../domain/repositories/project_store.dart';
 import '../project_opener.dart';
@@ -47,21 +47,8 @@ class _HomePageState extends State<HomePage> {
   List<Project> _projects = [];
   bool _isLoadingProjects = true;
   Object? _projectsError;
-  final Map<String, Future<Uint8List?>> _projectThumbnails = {};
   late final SettingsController _settingsController = SettingsController();
   ProjectStore get _store => widget.store ?? SupabaseProjectStore();
-
-  Future<Uint8List?>? _thumbnailFor(Project project) {
-    final path = project.backgroundPath;
-    if (path == null || path.isEmpty) return null;
-    return _projectThumbnails.putIfAbsent(project.id, () async {
-      try {
-        return await _store.downloadBackground(path);
-      } catch (_) {
-        return null;
-      }
-    });
-  }
 
   ImageProvider? get userPhotoImage {
     final url = widget.userPhotoUrl;
@@ -238,7 +225,7 @@ class _HomePageState extends State<HomePage> {
         child: IndexedStack(
           index: _selectedIndex,
           children: [
-            _buildHomeTab(textTheme),
+            _buildHomeTab(),
             _buildProjectsTab(textTheme),
             _buildProfileTab(textTheme),
             _buildMoreTab(textTheme),
@@ -247,7 +234,7 @@ class _HomePageState extends State<HomePage> {
       ),
 
       // ---------- Botão flutuante ----------
-      floatingActionButton: _selectedIndex == 2
+      floatingActionButton: _selectedIndex == 2 || _selectedIndex == 0
           ? null
           : FloatingActionButton(
               onPressed: _openCapture,
@@ -255,85 +242,76 @@ class _HomePageState extends State<HomePage> {
             ),
 
       // ---------- Barra de navegação inferior ----------
-      bottomNavigationBar: NavigationBar(
+      bottomNavigationBar: HomeBottomNavigationBar(
         selectedIndex: _selectedIndex,
         onDestinationSelected: (index) {
           setState(() => _selectedIndex = index);
         },
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(Icons.home, color: AppColors.primary),
-            label: 'Início',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.description_outlined),
-            selectedIcon: Icon(Icons.description, color: AppColors.primary),
-            label: 'Projetos',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.person_outline),
-            selectedIcon: Icon(Icons.person, color: AppColors.primary),
-            label: 'Perfil',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.apps_outlined),
-            selectedIcon: Icon(Icons.apps, color: AppColors.primary),
-            label: 'Mais',
-          ),
-        ],
       ),
     );
   }
 
   /// Aba 0: Tela Inicial (Destaques, boas-vindas e atalhos).
-  Widget _buildHomeTab(TextTheme textTheme) {
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-      children: [
-        GreetingCard(userName: widget.userName),
-        const SizedBox(height: 12),
-        CaptureShortcutCard(onTap: _openCapture),
-        const SizedBox(height: 24),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              'Meus projetos',
-              style: textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.bold,
+  Widget _buildHomeTab() {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final wide = constraints.maxWidth >= 760;
+        final horizontalPadding = constraints.maxWidth >= 1000 ? 30.0 : 18.0;
+
+        return SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(
+            horizontalPadding,
+            18,
+            horizontalPadding,
+            28,
+          ),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1180),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (wide)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          flex: 6,
+                          child: GreetingCard(userName: widget.userName),
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          flex: 5,
+                          child: CaptureShortcutCard(onTap: _openCapture),
+                        ),
+                      ],
+                    )
+                  else ...[
+                    GreetingCard(userName: widget.userName),
+                    const SizedBox(height: 12),
+                    CaptureShortcutCard(onTap: _openCapture),
+                  ],
+                  const SizedBox(height: 26),
+                  HomeProjectsSection(
+                    projects: _projects,
+                    isLoading: _isLoadingProjects,
+                    hasError: _projectsError != null,
+                    onViewAll: () => setState(() => _selectedIndex = 1),
+                    onRetry: () => _loadProjects(),
+                    onCreateProject: _openCapture,
+                    onProjectTap: (project) {
+                      _openSavedProject(project);
+                    },
+                    onProjectLongPress: (project) {
+                      _deleteProject(project);
+                    },
+                  ),
+                ],
               ),
             ),
-            if (_projects.isNotEmpty)
-              TextButton(
-                onPressed: () => setState(() => _selectedIndex = 1),
-                child: const Text('Ver todos'),
-              ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        if (_isLoadingProjects)
-          const Center(
-            child: Padding(
-              padding: EdgeInsets.all(24),
-              child: CircularProgressIndicator(),
-            ),
-          )
-        else if (_projectsError != null)
-          _buildProjectsError()
-        else if (_projects.isEmpty)
-          _buildEmptyProjectsCard()
-        else
-          for (final project in _projects) ...[
-            ProjectCard(
-              project: project,
-              thumbnail: _thumbnailFor(project),
-              onTap: () => _openSavedProject(project),
-              onLongPress: () => _deleteProject(project),
-            ),
-            const SizedBox(height: 12),
-          ],
-      ],
+          ),
+        );
+      },
     );
   }
 
@@ -375,47 +353,12 @@ class _HomePageState extends State<HomePage> {
           for (final project in _projects) ...[
             ProjectCard(
               project: project,
-              thumbnail: _thumbnailFor(project),
               onTap: () => _openSavedProject(project),
               onLongPress: () => _deleteProject(project),
             ),
             const SizedBox(height: 12),
           ],
       ],
-    );
-  }
-
-  Widget _buildEmptyProjectsCard() {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          children: [
-            const Icon(
-              Icons.home_work_outlined,
-              color: AppColors.primary,
-              size: 32,
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Você ainda não tem projetos.',
-              style: TextStyle(fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 4),
-            const Text(
-              'Crie seu primeiro ambiente para vê-lo aparecer aqui.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: AppColors.textSecondary),
-            ),
-            const SizedBox(height: 8),
-            TextButton.icon(
-              onPressed: _openCapture,
-              icon: const Icon(Icons.add),
-              label: const Text('Criar projeto'),
-            ),
-          ],
-        ),
-      ),
     );
   }
 
@@ -686,7 +629,11 @@ class _HomePageState extends State<HomePage> {
                     ),
                     Text(
                       subtitle,
-                      style: const TextStyle(fontSize: 13, height: 1.3, color: AppColors.textSecondary),
+                      style: const TextStyle(
+                        fontSize: 13,
+                        height: 1.3,
+                        color: AppColors.textSecondary,
+                      ),
                     ),
                   ],
                 ),
