@@ -13,11 +13,14 @@ class FloorPlanPainter extends CustomPainter {
   final FloorPlan plan;
   final PlanViewport viewport;
   final PlanUnderlay? underlay;
+  final double underlayOpacity;
   final int? selectedRoom;
   final int? selectedWall;
+  final int? selectedLot;
   final Point2D? draggedPoint;
   final List<Point2D> draft;
   final bool draftIsLot;
+  final Point2D? hoverPoint;
   final Point2D? measureStart;
   final Point2D? measureEnd;
   final Point2D? calibrateStart;
@@ -29,11 +32,14 @@ class FloorPlanPainter extends CustomPainter {
     required this.plan,
     required this.viewport,
     this.underlay,
+    this.underlayOpacity = 0.8,
     this.selectedRoom,
     this.selectedWall,
+    this.selectedLot,
     this.draggedPoint,
     this.draft = const [],
     this.draftIsLot = false,
+    this.hoverPoint,
     this.measureStart,
     this.measureEnd,
     this.calibrateStart,
@@ -100,8 +106,13 @@ class FloorPlanPainter extends CustomPainter {
       ),
       Paint()
         ..filterQuality = FilterQuality.medium
-        ..colorFilter = const ColorFilter.mode(
-          Color(0xCCFFFFFF),
+        ..colorFilter = ColorFilter.mode(
+          Color.fromARGB(
+            (underlayOpacity.clamp(0.0, 1.0) * 255).round(),
+            255,
+            255,
+            255,
+          ),
           BlendMode.modulate,
         ),
     );
@@ -112,35 +123,49 @@ class FloorPlanPainter extends CustomPainter {
       ..color = const Color(0xFFB7D3BA)
       ..strokeWidth = 1;
     final Point2D topLeft = viewport.toMeters(Offset.zero);
-    final Point2D bottomRight =
-        viewport.toMeters(Offset(size.width, size.height));
-    for (int meter = topLeft.x.ceil();
-        meter <= bottomRight.x.floor();
-        meter++) {
+    final Point2D bottomRight = viewport.toMeters(
+      Offset(size.width, size.height),
+    );
+    for (
+      int meter = topLeft.x.ceil();
+      meter <= bottomRight.x.floor();
+      meter++
+    ) {
       final double x = viewport.toCanvas(Point2D(meter.toDouble(), 0)).dx;
       canvas.drawLine(Offset(x, 0), Offset(x, size.height), paint);
     }
-    for (int meter = topLeft.y.ceil();
-        meter <= bottomRight.y.floor();
-        meter++) {
+    for (
+      int meter = topLeft.y.ceil();
+      meter <= bottomRight.y.floor();
+      meter++
+    ) {
       final double y = viewport.toCanvas(Point2D(0, meter.toDouble())).dy;
       canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
     }
   }
 
   void _drawLot(Canvas canvas) {
-    final Plan? lot = plan.lot;
-    if (lot == null || lot.vertices.length < 3) return;
-    final Path path = _pathOf(lot);
-    canvas.drawPath(path, Paint()..color = const Color(0x168D6E63));
-    canvas.drawPath(
-      path,
-      Paint()
-        ..color = _lotColor
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 3
-        ..strokeJoin = StrokeJoin.round,
-    );
+    for (int index = 0; index < plan.lots.length; index++) {
+      final Plan lot = plan.lots[index];
+      if (lot.vertices.length < 3) continue;
+      final bool selected = index == selectedLot;
+      final Path path = _pathOf(lot);
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = selected
+              ? const Color(0x288D6E63)
+              : const Color(0x168D6E63),
+      );
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = selected ? _selectedColor : _lotColor
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = selected ? 4 : 3
+          ..strokeJoin = StrokeJoin.round,
+      );
+    }
   }
 
   void _drawRooms(Canvas canvas) {
@@ -149,8 +174,9 @@ class FloorPlanPainter extends CustomPainter {
       canvas.drawPath(
         _pathOf(plan.rooms[roomIndex]),
         Paint()
-          ..color = _roomColors[roomIndex % _roomColors.length]
-              .withAlpha(selected ? 200 : 140),
+          ..color = _roomColors[roomIndex % _roomColors.length].withAlpha(
+            selected ? 200 : 140,
+          ),
       );
     }
 
@@ -215,7 +241,8 @@ class FloorPlanPainter extends CustomPainter {
         selected ? _selectedColor : const Color(0xFF263238),
         fontSize: 11.5,
       );
-      final double halfExtent = direction.dx.abs() * label.width / 2 +
+      final double halfExtent =
+          direction.dx.abs() * label.width / 2 +
           direction.dy.abs() * label.height / 2;
       _paintText(
         canvas,
@@ -229,7 +256,11 @@ class FloorPlanPainter extends CustomPainter {
   void _drawDraft(Canvas canvas) {
     if (draft.isEmpty) return;
     final Color color = draftIsLot ? _lotColor : AppColors.primary;
-    final List<Offset> points = draft.map(viewport.toCanvas).toList();
+    final List<Point2D> draftPoints = [
+      ...draft,
+      if (hoverPoint != null) hoverPoint!,
+    ];
+    final List<Offset> points = draftPoints.map(viewport.toCanvas).toList();
     final Paint line = Paint()
       ..color = color
       ..strokeWidth = 3
@@ -290,10 +321,15 @@ class FloorPlanPainter extends CustomPainter {
   }
 
   void _drawHandles(Canvas canvas) {
-    final Plan? lot = plan.lot;
-    if (lot != null) {
+    for (int lotIndex = 0; lotIndex < plan.lots.length; lotIndex++) {
+      final Plan lot = plan.lots[lotIndex];
       for (final Point2D vertex in lot.vertices) {
-        _drawHandle(canvas, viewport.toCanvas(vertex), _lotColor, 6);
+        _drawHandle(
+          canvas,
+          viewport.toCanvas(vertex),
+          lotIndex == selectedLot ? _selectedColor : _lotColor,
+          lotIndex == selectedLot ? 8 : 6,
+        );
       }
     }
     for (final Plan room in plan.rooms) {
@@ -319,8 +355,9 @@ class FloorPlanPainter extends CustomPainter {
     );
   }
 
-  Path _pathOf(Plan polygon) => Path()
-    ..addPolygon(polygon.vertices.map(viewport.toCanvas).toList(), true);
+  Path _pathOf(Plan polygon) =>
+      Path()
+        ..addPolygon(polygon.vertices.map(viewport.toCanvas).toList(), true);
 
   TextPainter _layoutText(String text, Color color, {double fontSize = 13}) {
     return TextPainter(

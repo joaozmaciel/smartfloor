@@ -6,12 +6,16 @@ import 'package:flutter/services.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../home/domain/repositories/project_repository.dart';
 import '../../data/repositories/device_capture_repository.dart';
+import '../../data/ar_measurement_controller.dart';
+import '../../domain/entities/ar_room_measurements.dart';
 import '../../domain/entities/capture_mode.dart';
 import '../../domain/entities/captured_input.dart';
 import '../../domain/repositories/capture_repository.dart';
 import '../widgets/capture_option_card.dart';
 import '../widgets/capture_step_indicator.dart';
 import 'capture_preview_page.dart';
+import 'capture_measures_page.dart';
+import 'guided_ar_scan_page.dart';
 
 /// Dados de uma opção exibida na tela (classe privada, só usada aqui).
 class _CaptureOption {
@@ -32,11 +36,17 @@ class _CaptureOption {
 class CapturePage extends StatefulWidget {
   final CaptureRepository repository;
   final ProjectRepository? projectRepository;
+  final ArMeasurementController? arMeasurementController;
+  final Future<String> Function()? checkArAvailability;
+  final Widget Function(ArMeasurementController?)? arPageBuilder;
 
   const CapturePage({
     super.key,
     this.repository = const DeviceCaptureRepository(),
     this.projectRepository,
+    this.arMeasurementController,
+    this.checkArAvailability,
+    this.arPageBuilder,
   });
 
   @override
@@ -65,7 +75,7 @@ class _CapturePageState extends State<CapturePage> {
       mode: CaptureMode.arLidar,
       icon: Icons.view_in_ar_outlined,
       title: 'AR / LiDAR',
-      description: 'Escaneie o ambiente em tempo real (Android).',
+      description: 'Aponte o celular e marque as medidas (Android com ARCore).',
     ),
   ];
 
@@ -92,7 +102,7 @@ class _CapturePageState extends State<CapturePage> {
           input = await repository.pickImageOrPdf();
           break;
         case CaptureMode.arLidar:
-          _showMessage(context, 'Escaneamento AR / LiDAR: em breve!');
+          await _startArCapture(context);
           return;
       }
 
@@ -118,6 +128,98 @@ class _CapturePageState extends State<CapturePage> {
       }
     } finally {
       if (mounted) setState(() => _isSelecting = false);
+    }
+  }
+
+  Future<String> _arAvailability() async {
+    final controller =
+        widget.arMeasurementController ??
+        MethodChannelArMeasurementController();
+    return widget.checkArAvailability?.call() ?? controller.checkAvailability();
+  }
+
+  Future<void> _startArCapture(BuildContext context) async {
+    final controller =
+        widget.arMeasurementController ??
+        MethodChannelArMeasurementController();
+    String reason;
+    try {
+      final availability = await _arAvailability();
+      if (!context.mounted) return;
+      if (availability == 'supported') {
+        final hasPermission = await controller.requestCameraPermission();
+        if (!context.mounted) return;
+        if (!hasPermission) {
+          reason = 'A permissão da câmera é necessária para medir o ambiente.';
+          await _showArUnavailable(context, reason);
+          return;
+        }
+        final measurements = await Navigator.of(context)
+            .push<ArRoomMeasurements>(
+              MaterialPageRoute(
+                builder: (_) =>
+                    widget.arPageBuilder?.call(controller) ??
+                    GuidedArScanPage(controller: controller),
+              ),
+            );
+        if (!context.mounted || measurements == null) return;
+        await Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => CaptureMeasuresPage(
+              input: const CapturedInput(
+                path: '',
+                name: 'Medição AR',
+                mode: CaptureMode.arLidar,
+              ),
+              projectRepository: widget.projectRepository,
+              initialMeasurements: measurements,
+              initialDimensionsSource: 'ar',
+            ),
+          ),
+        );
+        return;
+      }
+      reason = availability == 'needsInstall'
+          ? 'O Google Play Services para RA precisa ser instalado ou atualizado.'
+          : 'Este aparelho não oferece suporte ao ARCore ou usa uma versão antiga do Android.';
+    } catch (_) {
+      reason = 'Não foi possível verificar o suporte ao ARCore ou à câmera.';
+    }
+    await _showArUnavailable(context, reason);
+  }
+
+  Future<void> _showArUnavailable(BuildContext context, String reason) async {
+    if (!context.mounted) return;
+    final manual = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Medição AR indisponível'),
+        content: Text(reason),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Informar medidas manualmente'),
+          ),
+        ],
+      ),
+    );
+    if (manual == true && context.mounted) {
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => CaptureMeasuresPage(
+            input: const CapturedInput(
+              path: '',
+              name: 'Medição manual',
+              mode: CaptureMode.arLidar,
+            ),
+            projectRepository: widget.projectRepository,
+          ),
+        ),
+      );
     }
   }
 

@@ -41,7 +41,11 @@ class PlanUnderlay {
     );
   }
 
-  static Future<PlanUnderlay> load(String path, {required bool isPdf}) async {
+  static Future<PlanUnderlay> load(
+    String path, {
+    required bool isPdf,
+    double initialWidthM = 20,
+  }) async {
     Uint8List bytes = await File(path).readAsBytes();
     if (isPdf) {
       bool rendered = false;
@@ -59,13 +63,14 @@ class PlanUnderlay {
       }
     }
 
-    return fromBytes(bytes);
+    return fromBytes(bytes, initialWidthM: initialWidthM);
   }
 
   static Future<PlanUnderlay> fromBytes(
     Uint8List bytes, {
     Point2D origin = const Point2D(0, 0),
     double? metersPerPixel,
+    double initialWidthM = 20,
     bool keepBytes = true,
   }) async {
     String type = _contentType(bytes);
@@ -92,7 +97,7 @@ class PlanUnderlay {
       return PlanUnderlay(
         image: frame.image,
         origin: origin,
-        metersPerPixel: metersPerPixel ?? 20 / frame.image.width,
+        metersPerPixel: metersPerPixel ?? initialWidthM / frame.image.width,
         sourceBytes: retained,
         contentType: type,
       );

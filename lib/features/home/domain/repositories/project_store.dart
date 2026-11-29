@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import '../../../plan/domain/entities/floor_plan.dart';
+import '../../../plan/domain/entities/floor_plan_extraction.dart';
 import '../../../rules/domain/entities/analysis_input.dart';
 import '../entities/project_document.dart';
 
@@ -19,6 +20,11 @@ abstract class ProjectStore {
     BackgroundInfo? background,
     BackgroundUpload? pendingBackground,
     AnalysisInput? analysis,
+    double? widthM,
+    double? lengthM,
+    double? heightM,
+    String dimensionsSource = 'manual',
+    FloorPlanExtraction? sourceExtraction,
   });
   Future<void> saveAnalysis(String projectId, AnalysisInput analysis);
   Future<Uint8List> downloadBackground(String storagePath);

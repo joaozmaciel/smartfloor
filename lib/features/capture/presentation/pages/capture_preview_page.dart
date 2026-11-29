@@ -4,12 +4,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../home/domain/repositories/project_repository.dart';
+import '../../domain/entities/capture_mode.dart';
 import '../../domain/entities/captured_input.dart';
 import '../widgets/capture_step_indicator.dart';
 import 'capture_measures_page.dart';
 
 /// Etapa 2 do fluxo: o usuário confere o arquivo escolhido.
-class CapturePreviewPage extends StatelessWidget {
+class CapturePreviewPage extends StatefulWidget {
   final CapturedInput input;
   final ProjectRepository? projectRepository;
 
@@ -20,8 +21,17 @@ class CapturePreviewPage extends StatelessWidget {
   });
 
   @override
+  State<CapturePreviewPage> createState() => _CapturePreviewPageState();
+}
+
+class _CapturePreviewPageState extends State<CapturePreviewPage> {
+  bool _autoEstimate = true;
+  bool _autoExtractPlan = true;
+
+  @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final input = widget.input;
 
     return Scaffold(
       appBar: AppBar(
@@ -74,6 +84,45 @@ class CapturePreviewPage extends StatelessWidget {
                   color: AppColors.textSecondary,
                 ),
               ),
+              if (input.mode == CaptureMode.camera && !input.isPdf)
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Estimar medidas com IA'),
+                  subtitle: const Text(
+                    'A foto será enviada a um serviço de IA (Gemini) para estimar largura, comprimento e altura. Você poderá ajustar tudo.',
+                  ),
+                  value: _autoEstimate,
+                  onChanged: (value) => setState(() => _autoEstimate = value),
+                ),
+              if (input.mode == CaptureMode.imageOrPdf)
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Extrair geometria da planta com IA'),
+                  subtitle: const Text(
+                    'A página da planta será enviada ao Gemini para identificar paredes, aberturas e contornos de cômodos. A extração é uma sugestão editável; áreas e medidas podem precisar de calibração.',
+                  ),
+                  value: _autoExtractPlan,
+                  onChanged: (value) =>
+                      setState(() => _autoExtractPlan = value),
+                ),
+              if ((input.mode == CaptureMode.camera && !input.isPdf) ||
+                  input.mode == CaptureMode.imageOrPdf)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => CaptureMeasuresPage(
+                          input: input,
+                          projectRepository: widget.projectRepository,
+                          autoEstimate: false,
+                          autoExtractPlan: false,
+                        ),
+                      ),
+                    ),
+                    child: const Text('Prefiro informar as medidas'),
+                  ),
+                ),
               const SizedBox(height: 16),
 
               // Botões de ação
@@ -94,7 +143,14 @@ class CapturePreviewPage extends StatelessWidget {
                           MaterialPageRoute(
                             builder: (_) => CaptureMeasuresPage(
                               input: input,
-                              projectRepository: projectRepository,
+                              projectRepository: widget.projectRepository,
+                              autoEstimate:
+                                  _autoEstimate &&
+                                  input.mode == CaptureMode.camera &&
+                                  !input.isPdf,
+                              autoExtractPlan:
+                                  _autoExtractPlan &&
+                                  input.mode == CaptureMode.imageOrPdf,
                             ),
                           ),
                         );
@@ -123,7 +179,7 @@ class CapturePreviewPage extends StatelessWidget {
           padding: const EdgeInsets.all(8),
           child: Center(
             child: Image.file(
-              File(input.path),
+              File(widget.input.path),
               fit: BoxFit.contain,
               cacheWidth: 1600,
               alignment: Alignment.center,

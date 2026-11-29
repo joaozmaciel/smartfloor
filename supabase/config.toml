@@ -1,2 +1,8 @@
 [functions.smartfloor-assistant]
 verify_jwt = true
+
+[functions.estimate-room-dimensions]
+verify_jwt = true
+
+[functions.extract-floor-plan]
+verify_jwt = true

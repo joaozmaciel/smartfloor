@@ -55,10 +55,15 @@ Future<void> openProject(
       MaterialPageRoute(
         builder: (_) => FloorPlanEditorPage(
           initialPlan: saved.document.floorPlan,
+          roomWidthM: saved.document.widthM,
+          roomLengthM: saved.document.lengthM,
+          roomHeightM: saved.document.heightM,
+          dimensionsSource: saved.document.dimensionsSource,
           projectId: saved.id,
           background: background,
           initialUnderlay: underlay,
           analysis: saved.document.analysis,
+          sourceExtraction: saved.document.sourceExtraction,
         ),
       ),
     );

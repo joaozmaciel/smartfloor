@@ -3,7 +3,7 @@ import '../../domain/repositories/project_repository.dart';
 
 class MockProjectRepository implements ProjectRepository {
   MockProjectRepository({List<Project> initialProjects = const []})
-      : _projects = List.of(initialProjects);
+    : _projects = List.of(initialProjects);
 
   final List<Project> _projects;
 
@@ -17,6 +17,7 @@ class MockProjectRepository implements ProjectRepository {
     double? widthM,
     double? lengthM,
     double? heightM,
+    String dimensionsSource = 'manual',
   }) async {
     final now = DateTime.now();
     final project = Project(
@@ -27,6 +28,7 @@ class MockProjectRepository implements ProjectRepository {
       widthM: widthM,
       lengthM: lengthM,
       heightM: heightM,
+      dimensionsSource: dimensionsSource,
     );
     _projects.insert(0, project);
     return project;

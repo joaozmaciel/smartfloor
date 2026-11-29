@@ -14,6 +14,7 @@ import '../../../capture/domain/entities/captured_input.dart';
 import '../../../rules/domain/entities/floor_plan_site_analysis.dart';
 import '../../../rules/presentation/pages/site_form_page.dart';
 import '../../domain/entities/floor_plan.dart';
+import '../../domain/entities/floor_plan_extraction.dart';
 import '../../domain/entities/floor_plan_data.dart';
 import '../../domain/entities/plan.dart';
 import '../../domain/entities/point_2d.dart';
@@ -32,6 +33,12 @@ class FloorPlanEditorPage extends StatefulWidget {
   final bool underlayIsPdf;
   final ProjectRepository? projectRepository;
   final double? roomHeightM;
+  final double? roomWidthM;
+  final double? roomLengthM;
+  final String dimensionsSource;
+  final bool geometryMatchesUnderlay;
+  final double underlayInitialWidthM;
+  final FloorPlanExtraction? sourceExtraction;
   final String? projectId;
   final BackgroundInfo? background;
   final PlanUnderlay? initialUnderlay;
@@ -45,6 +52,12 @@ class FloorPlanEditorPage extends StatefulWidget {
     this.underlayIsPdf = false,
     this.projectRepository,
     this.roomHeightM,
+    this.roomWidthM,
+    this.roomLengthM,
+    this.dimensionsSource = 'manual',
+    this.geometryMatchesUnderlay = false,
+    this.underlayInitialWidthM = 20,
+    this.sourceExtraction,
     this.projectId,
     this.background,
     this.initialUnderlay,
@@ -68,18 +81,25 @@ class _FloorPlanEditorPageState extends State<FloorPlanEditorPage> {
   _FloorPlanStage _stage = _FloorPlanStage.calibrate;
   _EditorMode _mode = _EditorMode.select;
   final List<FloorPlan> _undoStack = [];
+  final List<FloorPlan> _redoStack = [];
   final List<Point2D> _draft = [];
   bool _draftIsLot = false;
+  bool _isDrawingRoom = false;
+  int? _selectedLot;
+  Point2D? _hoverPoint;
   int? _selectedRoom;
   int? _selectedWall;
   int? _selectedVertex;
   List<VertexRef>? _draggedRefs;
   Point2D? _dragStart;
+  Map<VertexRef, Point2D>? _movingWallStartPoints;
+  Offset? _wallDragStartCanvas;
   Point2D? _calibrationStart;
   Point2D? _calibrationEnd;
   Point2D? _measureStart;
   Point2D? _measureEnd;
   bool _isSaving = false;
+  double _underlayOpacity = 0.8;
   ProjectStore? _projectStore;
   ProjectStore get _store => _projectStore ??= SupabaseProjectStore();
   String? _projectId;
@@ -93,10 +113,11 @@ class _FloorPlanEditorPageState extends State<FloorPlanEditorPage> {
     _plan = widget.initialPlan;
     _projectId = widget.projectId;
     _background = widget.background;
+    _underlayOpacity = widget.background?.opacity ?? 0.8;
     _analysis = widget.analysis;
     if (widget.initialUnderlay != null) {
       _underlay = widget.initialUnderlay;
-      _stage = _plan.lot == null ? _FloorPlanStage.lot : _FloorPlanStage.rooms;
+      _stage = _drawingStageAfterCalibration;
     } else {
       _stage = widget.underlayPath == null
           ? _drawingStageAfterCalibration
@@ -112,6 +133,7 @@ class _FloorPlanEditorPageState extends State<FloorPlanEditorPage> {
       final PlanUnderlay loaded = await PlanUnderlay.load(
         path,
         isPdf: widget.underlayIsPdf,
+        initialWidthM: widget.underlayInitialWidthM,
       );
       if (!mounted) {
         loaded.image.dispose();
@@ -135,6 +157,7 @@ class _FloorPlanEditorPageState extends State<FloorPlanEditorPage> {
             originX: loaded.origin.x,
             originY: loaded.origin.y,
             metersPerPixel: loaded.metersPerPixel,
+            opacity: _underlayOpacity,
           );
         }
         _viewport = null;
@@ -161,14 +184,32 @@ class _FloorPlanEditorPageState extends State<FloorPlanEditorPage> {
 
   void _pushUndo() {
     _undoStack.add(_plan);
+    _redoStack.clear();
     if (_undoStack.length > _maxUndo) _undoStack.removeAt(0);
   }
 
   void _undo() {
     if (_undoStack.isEmpty) return;
     setState(() {
+      _redoStack.add(_plan);
       _plan = _undoStack.removeLast();
       _draft.clear();
+      _hoverPoint = null;
+      _selectedLot = null;
+      _selectedWall = null;
+      _selectedVertex = null;
+      _draggedRefs = null;
+    });
+  }
+
+  void _redo() {
+    if (_redoStack.isEmpty) return;
+    setState(() {
+      _undoStack.add(_plan);
+      _plan = _redoStack.removeLast();
+      _draft.clear();
+      _hoverPoint = null;
+      _selectedLot = null;
       _selectedWall = null;
       _selectedVertex = null;
       _draggedRefs = null;
@@ -227,7 +268,7 @@ class _FloorPlanEditorPageState extends State<FloorPlanEditorPage> {
       _onPolygonTap(point, lot: true);
       return;
     }
-    if (_draft.isNotEmpty) {
+    if (_isDrawingRoom || _draft.isNotEmpty) {
       _onPolygonTap(point, lot: false);
       return;
     }
@@ -272,11 +313,18 @@ class _FloorPlanEditorPageState extends State<FloorPlanEditorPage> {
     );
     if (!mounted || distance == null) return;
     final Point2D pivot = underlay.origin;
+    final double calibratedMetersPerPixel = distance / imagePixels;
+    final double geometryScale =
+        calibratedMetersPerPixel / underlay.metersPerPixel;
+    if (widget.geometryMatchesUnderlay) _pushUndo();
     setState(() {
+      if (widget.geometryMatchesUnderlay) {
+        _plan = _plan.scaledAbout(pivot, geometryScale);
+      }
       _underlay = PlanUnderlay(
         image: underlay.image,
         origin: pivot,
-        metersPerPixel: distance / imagePixels,
+        metersPerPixel: calibratedMetersPerPixel,
         sourceBytes: underlay.sourceBytes,
         contentType: underlay.contentType,
       );
@@ -284,7 +332,7 @@ class _FloorPlanEditorPageState extends State<FloorPlanEditorPage> {
         _background = _background!.copyWith(
           originX: pivot.x,
           originY: pivot.y,
-          metersPerPixel: distance / imagePixels,
+          metersPerPixel: calibratedMetersPerPixel,
         );
       }
       _calibrationStart = null;
@@ -297,8 +345,8 @@ class _FloorPlanEditorPageState extends State<FloorPlanEditorPage> {
 
   _FloorPlanStage get _drawingStageAfterCalibration =>
       _plan.lot == null && _plan.rooms.isEmpty
-          ? _FloorPlanStage.lot
-          : _FloorPlanStage.rooms;
+      ? _FloorPlanStage.lot
+      : _FloorPlanStage.rooms;
 
   void _onPolygonTap(Point2D point, {required bool lot}) {
     if (_draft.isNotEmpty &&
@@ -311,7 +359,19 @@ class _FloorPlanEditorPageState extends State<FloorPlanEditorPage> {
     setState(() {
       if (_draft.isEmpty) _draftIsLot = lot;
       _draft.add(point);
+      _hoverPoint = null;
     });
+  }
+
+  void _updateHoverPoint(Offset position) {
+    if (_draft.isEmpty ||
+        _stage == _FloorPlanStage.calibrate ||
+        _mode == _EditorMode.measure) {
+      return;
+    }
+    final point = _toMeters(position);
+    if (_hoverPoint?.x == point.x && _hoverPoint?.y == point.y) return;
+    setState(() => _hoverPoint = point);
   }
 
   Future<void> _finishPolygon({required bool lot}) async {
@@ -334,20 +394,19 @@ class _FloorPlanEditorPageState extends State<FloorPlanEditorPage> {
       _showMessage('O contorno precisa ter uma área válida.');
       return;
     }
-    if (!lot &&
-        _plan.lot != null &&
-        vertices.any((vertex) => !_plan.lot!.containsPoint(vertex))) {
-      _showMessage('Mantenha os vértices do cômodo dentro do terreno.');
-      return;
-    }
-
     _pushUndo();
     setState(() {
-      _plan = lot ? _plan.withLot(polygon) : _plan.addRoom(polygon);
+      _plan = lot ? _plan.addLot(polygon) : _plan.addRoom(polygon);
       _draft.clear();
+      _hoverPoint = null;
+      _draftIsLot = false;
+      _isDrawingRoom = false;
       _selectedRoom = lot ? null : _plan.rooms.length - 1;
       _selectedWall = null;
-      if (lot) _stage = _FloorPlanStage.rooms;
+      if (lot) {
+        _selectedLot = _plan.lots.length - 1;
+        _stage = _FloorPlanStage.rooms;
+      }
     });
   }
 
@@ -359,6 +418,7 @@ class _FloorPlanEditorPageState extends State<FloorPlanEditorPage> {
                 .distance <=
             _hitRadius) {
           setState(() {
+            _selectedLot = null;
             _selectedRoom = room;
             _selectedWall = null;
             _selectedVertex = wall;
@@ -371,6 +431,7 @@ class _FloorPlanEditorPageState extends State<FloorPlanEditorPage> {
         );
         if (_distanceToSegment(position, a, b) <= 16) {
           setState(() {
+            _selectedLot = null;
             _selectedRoom = room;
             _selectedWall = wall;
             _selectedVertex = null;
@@ -380,6 +441,7 @@ class _FloorPlanEditorPageState extends State<FloorPlanEditorPage> {
       }
       if (candidate.containsPoint(point)) {
         setState(() {
+          _selectedLot = null;
           _selectedRoom = room;
           _selectedWall = null;
           _selectedVertex = null;
@@ -387,7 +449,19 @@ class _FloorPlanEditorPageState extends State<FloorPlanEditorPage> {
         return;
       }
     }
+    for (int lotIndex = _plan.lots.length - 1; lotIndex >= 0; lotIndex--) {
+      if (_plan.lots[lotIndex].containsPoint(point)) {
+        setState(() {
+          _selectedLot = lotIndex;
+          _selectedRoom = null;
+          _selectedWall = null;
+          _selectedVertex = null;
+        });
+        return;
+      }
+    }
     setState(() {
+      _selectedLot = null;
       _selectedRoom = null;
       _selectedWall = null;
       _selectedVertex = null;
@@ -407,16 +481,55 @@ class _FloorPlanEditorPageState extends State<FloorPlanEditorPage> {
 
   void _onPanStart(DragStartDetails details) {
     if (_stage != _FloorPlanStage.rooms || _mode != _EditorMode.select) return;
-    final int? room = _selectedRoom;
-    if (room == null) return;
+    final int? roomIndex = _selectedRoom;
+    final int? lotIndex = roomIndex == null ? _selectedLot : null;
+    if (roomIndex == null && lotIndex == null) return;
     final Offset position = details.localPosition;
-    final Plan selected = _plan.rooms[room];
+    final Plan selected = roomIndex != null
+        ? _plan.rooms[roomIndex]
+        : _plan.lots[lotIndex!];
+    final int? selectedWall = roomIndex == null ? null : _selectedWall;
+    if (selectedWall != null && selectedWall < selected.vertices.length) {
+      final start = selected.vertices[selectedWall];
+      final end =
+          selected.vertices[(selectedWall + 1) % selected.vertices.length];
+      final a = _viewport!.toCanvas(start);
+      final b = _viewport!.toCanvas(end);
+      if (_distanceToSegment(position, a, b) <= 22) {
+        final starts = <VertexRef, Point2D>{};
+        final startRefs = _plan.roomVerticesAt(start);
+        final endRefs = _plan.roomVerticesAt(end);
+        for (final ref
+            in startRefs.isEmpty
+                ? [VertexRef(roomIndex!, selectedWall)]
+                : startRefs) {
+          starts[ref] = start;
+        }
+        final endIndex = (selectedWall + 1) % selected.vertices.length;
+        for (final ref
+            in endRefs.isEmpty ? [VertexRef(roomIndex!, endIndex)] : endRefs) {
+          starts[ref] = end;
+        }
+        _movingWallStartPoints = starts;
+        _wallDragStartCanvas = position;
+        _pushUndo();
+        return;
+      }
+    }
     for (int index = 0; index < selected.vertices.length; index++) {
       if ((_viewport!.toCanvas(selected.vertices[index]) - position).distance <=
           _hitRadius) {
         final Point2D point = selected.vertices[index];
-        final List<VertexRef> refs = _plan.roomVerticesAt(point);
-        _draggedRefs = refs.isEmpty ? [VertexRef(room, index)] : refs;
+        final List<VertexRef> refs = roomIndex != null
+            ? _plan.roomVerticesAt(point)
+            : _plan.lotVerticesAt(point);
+        _draggedRefs = refs.isNotEmpty
+            ? refs
+            : [
+                roomIndex != null
+                    ? VertexRef(roomIndex, index)
+                    : VertexRef.lot(lotIndex!, index),
+              ];
         _dragStart = point;
         _pushUndo();
         return;
@@ -425,18 +538,83 @@ class _FloorPlanEditorPageState extends State<FloorPlanEditorPage> {
   }
 
   void _onPanUpdate(DragUpdateDetails details) {
+    final wallStarts = _movingWallStartPoints;
+    final wallDragStart = _wallDragStartCanvas;
+    if (wallStarts != null && wallDragStart != null) {
+      final delta = (details.localPosition - wallDragStart) / _viewport!.scale;
+      final refs = wallStarts.keys.toList();
+      var updated = _plan;
+      for (final entry in wallStarts.entries) {
+        final target = _snapMovedVertex(
+          Point2D(entry.value.x + delta.dx, entry.value.y + delta.dy),
+          refs,
+        );
+        updated = updated.moveVertices([entry.key], target);
+      }
+      setState(() => _plan = updated);
+      return;
+    }
     final List<VertexRef>? refs = _draggedRefs;
     final Point2D? start = _dragStart;
     if (refs == null || start == null) return;
-    final Point2D target = _toMeters(
-      _viewport!.toCanvas(start) + details.delta,
+    final Point2D target = _snapMovedVertex(
+      _toMeters(_viewport!.toCanvas(start) + details.delta),
+      refs,
     );
     setState(() => _plan = _plan.moveVertices(refs, target));
+  }
+
+  Point2D _snapMovedVertex(Point2D target, List<VertexRef> movingRefs) {
+    final viewport = _viewport;
+    if (viewport == null) return target;
+    final gridPoint = target.snapTo(_snapStepM);
+    final movingKeys = movingRefs
+        .map((ref) => '${ref.owner}:${ref.index}')
+        .toSet();
+    final toleranceM = 18 / viewport.scale;
+    Point2D? closest;
+    var closestDistance = toleranceM;
+    for (var roomIndex = 0; roomIndex < _plan.rooms.length; roomIndex++) {
+      final room = _plan.rooms[roomIndex];
+      for (
+        var vertexIndex = 0;
+        vertexIndex < room.vertices.length;
+        vertexIndex++
+      ) {
+        if (movingKeys.contains('$roomIndex:$vertexIndex')) continue;
+        final point = room.vertices[vertexIndex];
+        final distance = point.distanceTo(gridPoint);
+        if (distance <= closestDistance) {
+          closest = point;
+          closestDistance = distance;
+        }
+      }
+    }
+    if (closest != null) return closest;
+
+    // Alinha um eixo ao vértice mais próximo quando o cursor quase coincide.
+    Point2D aligned = gridPoint;
+    var axisDistance = toleranceM;
+    for (final point in _plan.allVertices) {
+      final dx = (point.x - gridPoint.x).abs();
+      final dy = (point.y - gridPoint.y).abs();
+      if (dx < axisDistance && dx <= dy) {
+        axisDistance = dx;
+        aligned = Point2D(point.x, gridPoint.y);
+      }
+      if (dy < axisDistance && dy < dx) {
+        axisDistance = dy;
+        aligned = Point2D(gridPoint.x, point.y);
+      }
+    }
+    return aligned;
   }
 
   void _onPanEnd(DragEndDetails details) {
     _draggedRefs = null;
     _dragStart = null;
+    _movingWallStartPoints = null;
+    _wallDragStartCanvas = null;
   }
 
   Future<void> _editSelectedWall() async {
@@ -532,15 +710,12 @@ class _FloorPlanEditorPageState extends State<FloorPlanEditorPage> {
   }
 
   void _startDrawingRoom() {
-    if (_plan.lot == null) {
-      _showMessage('Desenhe o terreno antes dos cômodos.');
-      setState(() => _stage = _FloorPlanStage.lot);
-      return;
-    }
     setState(() {
       _stage = _FloorPlanStage.rooms;
       _draftIsLot = false;
+      _isDrawingRoom = true;
       _draft.clear();
+      _hoverPoint = null;
       _selectedRoom = null;
       _selectedWall = null;
     });
@@ -550,7 +725,10 @@ class _FloorPlanEditorPageState extends State<FloorPlanEditorPage> {
     setState(() {
       _stage = _FloorPlanStage.lot;
       _draftIsLot = true;
+      _isDrawingRoom = false;
       _draft.clear();
+      _hoverPoint = null;
+      _selectedLot = null;
     });
   }
 
@@ -564,12 +742,13 @@ class _FloorPlanEditorPageState extends State<FloorPlanEditorPage> {
       _showMessage('Adicione ao menos um cômodo para continuar.');
       return;
     }
-    if (_plan.lot == null) {
+    if (_plan.lots.isEmpty) {
       _showMessage('Desenhe o terreno antes de analisar.');
       return;
     }
     final FloorPlanSiteAnalysis analysis = FloorPlanSiteAnalysis.fromFloorPlan(
       _plan,
+      lotIndex: _selectedLot ?? 0,
     );
     await Navigator.of(context).push(
       MaterialPageRoute(
@@ -625,6 +804,11 @@ class _FloorPlanEditorPageState extends State<FloorPlanEditorPage> {
         background: _backgroundForSave(),
         pendingBackground: _pendingBackground,
         analysis: _analysis,
+        widthM: widget.roomWidthM,
+        lengthM: widget.roomLengthM,
+        heightM: widget.roomHeightM,
+        dimensionsSource: widget.dimensionsSource,
+        sourceExtraction: widget.sourceExtraction,
       );
       if (!mounted) return;
       setState(() {
@@ -699,6 +883,11 @@ class _FloorPlanEditorPageState extends State<FloorPlanEditorPage> {
             onPressed: _undoStack.isEmpty ? null : _undo,
             icon: const Icon(Icons.undo),
           ),
+          IconButton(
+            tooltip: 'Refazer',
+            onPressed: _redoStack.isEmpty ? null : _redo,
+            icon: const Icon(Icons.redo),
+          ),
           if (widget.projectRepository != null || _projectId != null)
             IconButton(
               tooltip: 'Salvar projeto',
@@ -716,6 +905,26 @@ class _FloorPlanEditorPageState extends State<FloorPlanEditorPage> {
       body: Column(
         children: [
           _buildInstruction(),
+          if (_underlay != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Row(
+                children: [
+                  const Text('Fundo'),
+                  Expanded(
+                    child: Slider(
+                      min: 0.15,
+                      max: 1,
+                      value: _underlayOpacity,
+                      onChanged: (value) => setState(() {
+                        _underlayOpacity = value;
+                        _background = _background?.copyWith(opacity: value);
+                      }),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           Expanded(
             child: LayoutBuilder(
               builder: (context, constraints) {
@@ -724,27 +933,37 @@ class _FloorPlanEditorPageState extends State<FloorPlanEditorPage> {
                   _canvasSize = size;
                   _viewport = _fitViewport(size);
                 }
-                return GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTapUp: (details) => _onTap(details.localPosition),
-                  onPanStart: _onPanStart,
-                  onPanUpdate: _onPanUpdate,
-                  onPanEnd: _onPanEnd,
-                  child: CustomPaint(
-                    size: size,
-                    painter: FloorPlanPainter(
-                      plan: _plan,
-                      viewport: _viewport!,
-                      underlay: _underlay,
-                      selectedRoom: _selectedRoom,
-                      selectedWall: _selectedWall,
-                      draggedPoint: _dragStart,
-                      draft: _draft,
-                      draftIsLot: _draftIsLot,
-                      measureStart: _measureStart,
-                      measureEnd: _measureEnd,
-                      calibrateStart: _calibrationStart,
-                      calibrateEnd: _calibrationEnd,
+                return Listener(
+                  onPointerMove: (event) =>
+                      _updateHoverPoint(event.localPosition),
+                  child: MouseRegion(
+                    onHover: (event) => _updateHoverPoint(event.localPosition),
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTapUp: (details) => _onTap(details.localPosition),
+                      onPanStart: _onPanStart,
+                      onPanUpdate: _onPanUpdate,
+                      onPanEnd: _onPanEnd,
+                      child: CustomPaint(
+                        size: size,
+                        painter: FloorPlanPainter(
+                          plan: _plan,
+                          viewport: _viewport!,
+                          underlay: _underlay,
+                          underlayOpacity: _underlayOpacity,
+                          selectedRoom: _selectedRoom,
+                          selectedWall: _selectedWall,
+                          selectedLot: _selectedLot,
+                          draggedPoint: _dragStart,
+                          draft: _draft,
+                          draftIsLot: _draftIsLot,
+                          hoverPoint: _hoverPoint,
+                          measureStart: _measureStart,
+                          measureEnd: _measureEnd,
+                          calibrateStart: _calibrationStart,
+                          calibrateEnd: _calibrationEnd,
+                        ),
+                      ),
                     ),
                   ),
                 );
@@ -773,22 +992,99 @@ class _FloorPlanEditorPageState extends State<FloorPlanEditorPage> {
       _FloorPlanStage.calibrate => 'Toque em dois pontos conhecidos da planta.',
       _FloorPlanStage.lot =>
         _draft.isEmpty
-            ? 'Toque nos cantos do terreno; toque no primeiro para fechar.'
-            : 'Continue marcando o terreno e toque no primeiro ponto para fechar.',
+            ? 'Toque nos cantos para desenhar um terreno; toque no primeiro para fechar.'
+            : 'Continue tocando nos cantos do terreno e feche no primeiro ponto.',
       _FloorPlanStage.rooms =>
         _draft.isNotEmpty
             ? 'Marque os cantos do cômodo e toque no primeiro para fechar.'
-            : 'Selecione um cômodo ou comece a desenhar outro.',
+            : _selectedLot != null
+            ? 'Terreno ${_selectedLot! + 1} selecionado • Adicione um cômodo ou selecione um existente.'
+            : 'Selecione um cômodo ou terreno, ou toque em "Adicionar cômodo".',
     };
+    final double? segmentM = _draftCurrentSegmentM();
+    final double perimeterM = _draftPerimeterM();
+    final double? areaM2 = _draftAreaM2();
     return Container(
       width: double.infinity,
       color: AppColors.highlight,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      child: Text(
-        instruction,
-        style: const TextStyle(fontWeight: FontWeight.w600),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            instruction,
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          if (_draft.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 12,
+              runSpacing: 4,
+              children: [
+                if (segmentM != null)
+                  Text(
+                    'Trecho atual: ${formatDecimal(segmentM)} m',
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                Text(
+                  'Perímetro: ${formatDecimal(perimeterM)} m',
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                if (areaM2 != null)
+                  Text(
+                    'Área: ${formatDecimal(areaM2)} m²',
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ],
       ),
     );
+  }
+
+  List<Point2D> get _draftPreviewPoints => [
+    ..._draft,
+    if (_hoverPoint != null && _draft.isNotEmpty) _hoverPoint!,
+  ];
+
+  double _draftPerimeterM() {
+    final points = _draftPreviewPoints;
+    var total = 0.0;
+    for (var index = 0; index < points.length - 1; index++) {
+      total += points[index].distanceTo(points[index + 1]);
+    }
+    return total;
+  }
+
+  double? _draftCurrentSegmentM() {
+    if (_draft.isEmpty) return null;
+    if (_hoverPoint != null) return _draft.last.distanceTo(_hoverPoint!);
+    if (_draft.length >= 2) {
+      return _draft[_draft.length - 2].distanceTo(_draft.last);
+    }
+    return null;
+  }
+
+  double? _draftAreaM2() {
+    final points = _draftPreviewPoints;
+    if (points.length < 3) return null;
+    var twiceArea = 0.0;
+    for (var index = 0; index < points.length; index++) {
+      final a = points[index];
+      final b = points[(index + 1) % points.length];
+      twiceArea += a.x * b.y - b.x * a.y;
+    }
+    return twiceArea.abs() / 2;
   }
 
   Widget _buildControls() {
@@ -834,7 +1130,12 @@ class _FloorPlanEditorPageState extends State<FloorPlanEditorPage> {
                   _buildToolButton(
                     icon: Icons.close,
                     label: 'Cancelar',
-                    onPressed: () => setState(() => _draft.clear()),
+                    onPressed: () => setState(() {
+                      _draft.clear();
+                      _hoverPoint = null;
+                      _draftIsLot = false;
+                      _isDrawingRoom = false;
+                    }),
                   ),
                 ],
               )

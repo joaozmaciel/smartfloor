@@ -9,10 +9,16 @@ class FloorPlanSiteAnalysis {
 
   const FloorPlanSiteAnalysis({required this.building, required this.site});
 
-  factory FloorPlanSiteAnalysis.fromFloorPlan(FloorPlan floorPlan) {
-    final Plan lot = floorPlan.lot ??
-        (throw ArgumentError('A planta precisa conter um terreno.'));
-    final Plan building = floorPlan.buildingBoundingBox() ??
+  factory FloorPlanSiteAnalysis.fromFloorPlan(
+    FloorPlan floorPlan, {
+    int lotIndex = 0,
+  }) {
+    if (lotIndex < 0 || lotIndex >= floorPlan.lots.length) {
+      throw ArgumentError('Selecione um terreno para analisar.');
+    }
+    final Plan lot = floorPlan.lots[lotIndex];
+    final Plan building =
+        floorPlan.buildingBoundingBox() ??
         (throw ArgumentError('A planta precisa conter ao menos um cômodo.'));
 
     final double lotWidth = lot.boundingWidthM;

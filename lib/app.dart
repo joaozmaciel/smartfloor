@@ -26,6 +26,12 @@ class SmartFloorApp extends StatelessWidget {
         authRepository: authRepository,
         projectRepository: projectRepository,
       ),
+      onUnknownRoute: (_) => MaterialPageRoute<void>(
+        builder: (_) => WelcomePage(
+          authRepository: authRepository,
+          projectRepository: projectRepository,
+        ),
+      ),
     );
   }
 }

@@ -1,5 +1,6 @@
 import '../../capture/domain/entities/capture_mode.dart';
 import '../../plan/domain/entities/floor_plan.dart';
+import '../../plan/domain/entities/floor_plan_extraction.dart';
 import '../../plan/domain/entities/plan.dart';
 import '../../plan/domain/entities/point_2d.dart';
 import '../../rules/domain/entities/analysis_input.dart';
@@ -12,8 +13,17 @@ class ProjectDocumentMapper {
 
   static Map<String, dynamic> toJson(ProjectDocument document) => {
     'version': 1,
+    'dimensions': {
+      'widthM': document.widthM,
+      'lengthM': document.lengthM,
+      'heightM': document.heightM,
+      'source': document.dimensionsSource,
+    },
+    'sourceExtraction': document.sourceExtraction?.toJson(),
     'floorPlan': {
       'name': document.floorPlan.name,
+      'lots': document.floorPlan.lots.map(_planToJson).toList(),
+      // Mantém `lot` para leitura por versões antigas do aplicativo.
       'lot': document.floorPlan.lot == null
           ? null
           : _planToJson(document.floorPlan.lot!),
@@ -29,6 +39,7 @@ class ProjectDocumentMapper {
             'originX': document.background!.originX,
             'originY': document.background!.originY,
             'metersPerPixel': document.background!.metersPerPixel,
+            'opacity': document.background!.opacity,
           },
     'analysis': document.analysis == null
         ? null
@@ -50,12 +61,20 @@ class ProjectDocumentMapper {
     }
     final Map<String, dynamic> floor = _map(json['floorPlan']);
     final lotJson = floor['lot'];
+    final lotsJson = floor['lots'];
     final backgroundJson = json['background'];
     final analysisJson = json['analysis'];
+    final dimensions = json['dimensions'] is Map
+        ? _map(json['dimensions'])
+        : <String, dynamic>{};
+    final rawExtraction = json['sourceExtraction'];
+    final List<Plan> lots = lotsJson is List
+        ? lotsJson.map((value) => _planFromJson(_map(value))).toList()
+        : <Plan>[if (lotJson != null) _planFromJson(_map(lotJson))];
     return ProjectDocument(
-      floorPlan: FloorPlan(
+      floorPlan: FloorPlan.withLots(
         name: floor['name'] as String,
-        lot: lotJson == null ? null : _planFromJson(_map(lotJson)),
+        lots: lots,
         rooms: (_list(floor['rooms']))
             .map((value) => _planFromJson(_map(value)))
             .toList(),
@@ -66,15 +85,25 @@ class ProjectDocumentMapper {
       analysis: analysisJson == null
           ? null
           : analysisFromJson(_map(analysisJson)),
+      widthM: (dimensions['widthM'] as num?)?.toDouble(),
+      lengthM: (dimensions['lengthM'] as num?)?.toDouble(),
+      heightM: (dimensions['heightM'] as num?)?.toDouble(),
+      dimensionsSource: dimensions['source'] as String? ?? 'manual',
+      sourceExtraction: rawExtraction is Map
+          ? FloorPlanExtraction.fromJson(
+              Map<String, dynamic>.from(rawExtraction),
+            )
+          : null,
     );
   }
 
   static Plan _planFromJson(Map<String, dynamic> json) {
     final vertices = _list(json['vertices']);
-    if (vertices.length < 3)
+    if (vertices.length < 3) {
       throw const FormatException(
         'Polígono precisa de ao menos três vértices.',
       );
+    }
     return Plan(
       name: json['name'] as String,
       vertices: vertices.map((value) {
@@ -96,6 +125,7 @@ class ProjectDocumentMapper {
         originX: (json['originX'] as num).toDouble(),
         originY: (json['originY'] as num).toDouble(),
         metersPerPixel: (json['metersPerPixel'] as num).toDouble(),
+        opacity: (json['opacity'] as num?)?.toDouble() ?? 0.8,
       );
 
   static Map<String, dynamic> analysisToJson(AnalysisInput input) => {

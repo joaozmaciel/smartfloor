@@ -143,12 +143,14 @@ class FloorPlanAnalyzer {
     }
 
     // ---------- Cômodos dentro do terreno ----------
-    final Plan? lot = plan.lot;
-    if (lot != null && lot.vertices.length >= 3) {
+    final List<Plan> lots = plan.lots
+        .where((lot) => lot.vertices.length >= 3)
+        .toList();
+    if (lots.isNotEmpty) {
       for (int i = 0; i < plan.rooms.length; i++) {
         if (!usable[i]) continue;
         final bool outside = plan.rooms[i].vertices.any(
-          (v) => !_insideOrOnBoundary(lot, v),
+          (vertex) => !lots.any((lot) => _insideOrOnBoundary(lot, vertex)),
         );
         if (outside) {
           issues.add(
@@ -172,7 +174,9 @@ class FloorPlanAnalyzer {
       builtAreaM2: exact,
       builtAreaRoundedM2: _round2(rounded),
       boundingAreaM2: box?.areaM2 ?? 0,
-      lotAreaM2: lot != null && lot.vertices.length >= 3 ? lot.areaM2 : null,
+      lotAreaM2: lots.isEmpty
+          ? null
+          : lots.fold<double>(0, (total, lot) => total + lot.areaM2),
       issues: issues,
     );
   }

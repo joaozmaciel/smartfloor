@@ -11,5 +11,6 @@ abstract class ProjectRepository {
     double? widthM,
     double? lengthM,
     double? heightM,
+    String dimensionsSource = 'manual',
   });
 }

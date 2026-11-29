@@ -50,6 +50,12 @@ cp env.example.json env.json
 flutter run --dart-define-from-file=env.json
 ```
 
+No VS Code, a configuração **SmartFloor** também carrega `env.json` ao iniciar com F5. Para gerar um APK para instalar no dispositivo, inclua a mesma configuração:
+
+```sh
+flutter build apk --release --dart-define-from-file=env.json
+```
+
 Para selecionar um dispositivo específico, use `flutter devices` e passe seu ID com `flutter run -d <device-id> --dart-define-from-file=env.json`.
 
 ### Distribuicao dos comodos
@@ -64,14 +70,57 @@ automatico das divisoes da imagem.
 
 ## Banco de dados e Storage
 
-Em um projeto Supabase novo, abra o **SQL Editor** no painel e execute integralmente os arquivos abaixo, na ordem apresentada. Cada arquivo deve ser executado uma única vez nesse banco:
+Em um projeto Supabase novo, aplique as migrações com `supabase db push` conforme a seção de IA abaixo, ou execute integralmente estes arquivos no **SQL Editor** do painel, na ordem apresentada. Cada arquivo deve ser executado uma única vez nesse banco:
 
 1. `supabase/migrations/20261125160500_create_projects.sql`
 2. `supabase/migrations/20261126090000_projects_persistence.sql`
+3. `supabase/migrations/20261127103000_add_project_dimensions.sql`
+4. `supabase/migrations/20261128120000_ai_usage_quota.sql`
 
 A segunda migração configura a persistência completa, RLS e o bucket privado `project-backgrounds`. O bucket permite imagens JPEG, PNG, WebP e PDF; o limite de tamanho efetivo continua sujeito aos limites do plano/configuração do Supabase. Os arquivos usam o caminho `<user_id>/<project_id>/background`. A aplicação não envia `user_id`; o banco associa cada projeto ao usuário autenticado. As políticas RLS limitam leitura, gravação e exclusão aos projetos do próprio usuário e aos arquivos dentro da pasta do usuário.
 
 Se o projeto Supabase já tiver dados, faça backup e revise o estado do schema antes de aplicar mudanças. Não execute essas instruções de banco de desenvolvimento sobre produção sem uma revisão e um plano de migração.
+
+## Recursos de IA
+
+As estimativas de medidas, a extração de geometria da planta e o assistente usam Supabase Edge Functions e a API Gemini. Para habilitar os três recursos no projeto Supabase:
+
+1. Instale e autentique o [Supabase CLI](https://supabase.com/docs/guides/cli) e vincule este checkout ao projeto:
+
+```sh
+supabase login
+supabase link --project-ref <project-ref>
+```
+
+2. Aplique todas as migrações pendentes. Isso inclui `20261128120000_ai_usage_quota.sql`, usado pelas duas funções de imagem para limitar o uso por conta:
+
+```sh
+supabase db push --remote
+```
+
+3. Cadastre uma chave da API Gemini como segredo do servidor. Obtenha a chave no [Google AI Studio](https://aistudio.google.com/apikey); ela não deve ser colocada em `env.json` nem no app Flutter:
+
+```sh
+supabase secrets set GEMINI_API_KEY=<sua-chave>
+```
+
+Opcionalmente, defina o modelo Gemini usado pelas funções:
+
+```sh
+supabase secrets set GEMINI_MODEL=gemini-2.5-flash
+```
+
+4. Publique as três funções:
+
+```sh
+supabase functions deploy smartfloor-assistant
+supabase functions deploy estimate-room-dimensions
+supabase functions deploy extract-floor-plan
+```
+
+As funções exigem usuário autenticado (`verify_jwt = true`). As duas funções de imagem também usam as variáveis padrão `SUPABASE_URL`, `SUPABASE_ANON_KEY` e `SUPABASE_SERVICE_ROLE_KEY` do ambiente Edge Functions para validar a conta e consumir a cota. Nunca coloque a chave `service_role` no aplicativo.
+
+Se uma chamada falhar, consulte **Supabase Dashboard → Edge Functions → Logs**. Erro `503` costuma indicar segredo ausente ou migração de cotas não aplicada; `401` indica sessão ausente ou inválida; `429` indica cota diária atingida.
 
 `projects.data` guarda um documento JSON versionado (`version: 1`) com `floorPlan` (terreno e cômodos definidos pela lista ordenada de vértices em metros), `background` (origem, escala, arquivo e caminho no Storage) e `analysis` (dados do terreno e parâmetros municipais). Áreas e perímetros são recalculados a partir dos vértices; as colunas de área e quantidade de cômodos são resumos para a listagem. Alertas e PDFs são gerados novamente e não são persistidos.
 

@@ -19,21 +19,23 @@ void main() {
       expect(floorPlan.builtAreaM2, 7);
     });
 
-    test('creates an equal-area editable grid for the requested room count',
-        () {
-      final FloorPlan floorPlan = FloorPlan.fromRoomCount(
-        name: 'Casa',
-        widthM: 12,
-        lengthM: 8,
-        roomCount: 6,
-      );
+    test(
+      'creates an equal-area editable grid for the requested room count',
+      () {
+        final FloorPlan floorPlan = FloorPlan.fromRoomCount(
+          name: 'Casa',
+          widthM: 12,
+          lengthM: 8,
+          roomCount: 6,
+        );
 
-      expect(floorPlan.rooms, hasLength(6));
-      expect(floorPlan.rooms.map((room) => room.areaM2), everyElement(16));
-      expect(floorPlan.builtAreaM2, 96);
-      expect(floorPlan.buildingBoundingBox()!.boundingWidthM, 12);
-      expect(floorPlan.buildingBoundingBox()!.boundingHeightM, 8);
-    });
+        expect(floorPlan.rooms, hasLength(6));
+        expect(floorPlan.rooms.map((room) => room.areaM2), everyElement(16));
+        expect(floorPlan.builtAreaM2, 96);
+        expect(floorPlan.buildingBoundingBox()!.boundingWidthM, 12);
+        expect(floorPlan.buildingBoundingBox()!.boundingHeightM, 8);
+      },
+    );
 
     test('sums the area of all rooms', () {
       final FloorPlan floorPlan = FloorPlan(
@@ -81,13 +83,36 @@ void main() {
         ],
       );
 
-      final List<VertexRef> matching =
-          floorPlan.roomVerticesAt(const Point2D(3, 0));
-      final FloorPlan moved =
-          floorPlan.moveVertices(matching, const Point2D(3.5, 0));
+      final List<VertexRef> matching = floorPlan.roomVerticesAt(
+        const Point2D(3, 0),
+      );
+      final FloorPlan moved = floorPlan.moveVertices(
+        matching,
+        const Point2D(3.5, 0),
+      );
 
       expect(moved.rooms[0].vertices[1].x, 3.5);
       expect(moved.rooms[1].vertices[0].x, 3.5);
+    });
+
+    test('adds and moves vertices in multiple lots', () {
+      final floorPlan = FloorPlan.withLots(
+        name: 'Conjunto',
+        lots: [
+          Plan.rectangle(name: 'Lote 1', widthM: 10, lengthM: 10),
+          Plan.rectangle(name: 'Lote 2', widthM: 8, lengthM: 6),
+        ],
+      );
+
+      final moved = floorPlan.moveVertices([
+        const VertexRef.lot(1, 0),
+      ], const Point2D(2, 3));
+
+      expect(floorPlan.lots, hasLength(2));
+      expect(moved.lots[0].vertices.first.x, 0);
+      expect(moved.lots[0].vertices.first.y, 0);
+      expect(moved.lots[1].vertices.first.x, 2);
+      expect(moved.lots[1].vertices.first.y, 3);
     });
 
     test('resizes a wall while preserving shared corners', () {
@@ -149,8 +174,9 @@ void main() {
       ],
     );
 
-    final FloorPlanSiteAnalysis analysis =
-        FloorPlanSiteAnalysis.fromFloorPlan(floorPlan);
+    final FloorPlanSiteAnalysis analysis = FloorPlanSiteAnalysis.fromFloorPlan(
+      floorPlan,
+    );
 
     expect(analysis.site.widthM, 20);
     expect(analysis.site.lengthM, 20);
@@ -171,9 +197,10 @@ void main() {
     expect(rectangle.containsPoint(const Point2D(2, 2)), isTrue);
     expect(rectangle.containsPoint(const Point2D(6, 2)), isFalse);
     expect(
-      Plan(name: 'Vazio', vertices: const []).containsPoint(
-        const Point2D(0, 0),
-      ),
+      Plan(
+        name: 'Vazio',
+        vertices: const [],
+      ).containsPoint(const Point2D(0, 0)),
       isFalse,
     );
   });

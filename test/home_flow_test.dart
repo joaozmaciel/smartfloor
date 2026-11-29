@@ -107,6 +107,21 @@ void main() {
     expect(find.text('Planta 2D/3D'), findsNothing);
   });
 
+  testWidgets('rota de callback OAuth desconhecida não encerra o app', (
+    WidgetTester tester,
+  ) async {
+    useTallScreen(tester);
+    await tester.pumpWidget(const SmartFloorApp());
+
+    Navigator.of(tester.element(find.text('SmartFloor'))).pushNamed(
+      '/login-callback',
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('Transforme espaços em novos planos.'), findsOneWidget);
+  });
+
   testWidgets('Saiba mais explica os recursos do aplicativo', (
     WidgetTester tester,
   ) async {

@@ -42,6 +42,37 @@ void main() {
     expect(restored.rooms.map((room) => room.name), ['Sala', 'Quarto']);
   });
 
+  test('preserva vários terrenos e continua lendo o formato antigo', () {
+    final document = ProjectDocument(
+      floorPlan: FloorPlan.withLots(
+        name: 'Conjunto',
+        lots: [
+          Plan.rectangle(name: 'Lote 1', widthM: 10, lengthM: 10),
+          Plan.rectangle(name: 'Lote 2', widthM: 8, lengthM: 6),
+        ],
+      ),
+    );
+    final restored = roundTrip(document).floorPlan;
+    expect(restored.lots.map((lot) => lot.name), ['Lote 1', 'Lote 2']);
+
+    final legacy = ProjectDocumentMapper.fromJson({
+      'version': 1,
+      'floorPlan': {
+        'name': 'Casa antiga',
+        'lot': {
+          'name': 'Terreno',
+          'vertices': [
+            {'x': 0, 'y': 0},
+            {'x': 10, 'y': 0},
+            {'x': 10, 'y': 8},
+          ],
+        },
+        'rooms': [],
+      },
+    }).floorPlan;
+    expect(legacy.lots.map((lot) => lot.name), ['Terreno']);
+  });
+
   test('preserva imagem e calibração', () {
     final document = ProjectDocument(
       floorPlan: const FloorPlan(name: 'Casa'),
