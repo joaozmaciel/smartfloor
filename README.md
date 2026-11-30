@@ -54,7 +54,9 @@ supabase functions deploy smartfloor-assistant
 ```
 
 Opcionalmente, configure `GEMINI_MODEL` como segredo para escolher outro modelo.
-A funcao usa `gemini-2.5-flash` por padrao e mantem a verificacao JWT habilitada.
+A funcao usa `gemini-3.8-flash` por padrao e mantem a verificacao JWT habilitada.
+Se `GEMINI_MODEL` ja estiver definido como `gemini-2.5-flash`, atualize-o para
+`gemini-3.8-flash`.
 O assistente recebe apenas a conversa atual e os dados resumidos dos projetos
 carregados na tela; as mensagens nao sao persistidas pelo app. A ferramenta de
 calculo de area, perimetro e volume valida os valores no servidor.

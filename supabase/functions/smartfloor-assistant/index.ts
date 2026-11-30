@@ -9,7 +9,7 @@ const maxModelMessageLength = 6000;
 const maxConversationLength = 20;
 const maxProjectCount = 20;
 const maxRoomDimensionM = 100;
-const modelName = Deno.env.get("GEMINI_MODEL") ?? "gemini-2.5-flash";
+const modelName = Deno.env.get("GEMINI_MODEL") ?? "gemini-3.8-flash";
 
 type JsonRecord = Record<string, unknown>;
 
